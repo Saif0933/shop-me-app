@@ -1,0 +1,15 @@
+﻿Flutter 3.44.5 | Dart 3.12.2 | Android demo | 26 Dec 2026
+dart format --output=none --set-exit-if-changed lib test integration_test
+Formatted 24 files (0 changed).
+flutter analyze --no-pub
+Analyzing shop_me...                                            
+No issues found! (ran in 16.9s)
+flutter build apk --release --dart-define=APP_ENV=demo
+Running Gradle task 'assembleRelease'...                           15.7s
+√ Built build\app\outputs\flutter-apk\app-release.apk (58.1MB)
+Size 60919843 bytes
+SHA-256 89821F7EAA60887B900F60C286D18DA3485AA14932BA523FCF81D9C2378A9CA1
+apksigner verify --verbose | v2 true | 1 signer | debug key
+adb install | Success
+Cold launch | Status ok
+Saved wishlist after force-stop | Remove from wishlist

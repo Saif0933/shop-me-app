@@ -1,0 +1,9 @@
+﻿00:00 +0: loading integration_test/app_test.dart
+00:00 +0: guest OTP, edit, checkout, pending and restart
+00:16 +1: search a ring, clear incompatible size and open gallery
+00:25 +2: price example, coupon removal and blocked PIN
+00:26 +3: failed attempt retains bag and retry confirms once
+00:30 +4: owned order return and sign out isolation
+00:35 +5: isolated buy now and COD
+00:38 +6: (tearDownAll)
+00:40 +6: All tests passed!

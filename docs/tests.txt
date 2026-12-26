@@ -1,0 +1,40 @@
+﻿00:00 +0: loading test/flows_test.dart
+00:00 +0: test/flows_test.dart: guest OTP, edit, checkout, pending and restart
+00:02 +1: test/flows_test.dart: search a ring, clear incompatible size and open gallery
+00:03 +2: test/flows_test.dart: price example, coupon removal and blocked PIN
+00:03 +3: test/flows_test.dart: failed attempt retains bag and retry confirms once
+00:03 +4: test/flows_test.dart: owned order return and sign out isolation
+00:04 +5: test/flows_test.dart: isolated buy now and COD
+00:04 +6: loading test/routes_test.dart
+00:05 +6: test/routes_test.dart: address form keeps all required fields and deletes selection
+00:07 +7: test/routes_test.dart: fresh OTP and explicit account deletion
+00:07 +8: test/routes_test.dart: route matrix, account, addresses, order actions, support and policies
+00:09 +9: test/routes_test.dart: wishlist variant, save, undo and bag edit
+00:09 +10: test/routes_test.dart: filters, sorting, tab retention and pagination
+00:10 +11: test/routes_test.dart: support retains draft offline, inbox read, settings and sign-out
+00:11 +12: test/routes_test.dart: split shipments, cancellation and revised line prices
+00:11 +13: loading test/store_test.dart
+00:11 +13: test/store_test.dart: catalogue coverage, variant, facets and incompatible size
+00:11 +14: test/store_test.dart: normalization, purpose, expiration, throttling and resend
+00:11 +15: test/store_test.dart: guest merge is replay safe, stock capped and account isolated
+00:11 +16: test/store_test.dart: INR, coupons, serviceability, price consent and expiry
+00:11 +17: test/store_test.dart: buy now, failure and COD leave regular bag intact
+00:11 +18: test/store_test.dart: duplicate pay, pending restart and reconciliation exactly once
+00:11 +19: test/store_test.dart: return eligibility, exchange, review and deletion proof
+00:11 +20: loading test/widget_test.dart
+00:12 +20: test/widget_test.dart: (setUpAll)
+00:12 +20: test/widget_test.dart: restore error and retry
+00:13 +21: test/widget_test.dart: layout 320
+00:15 +22: test/widget_test.dart: layout 390
+00:16 +23: test/widget_test.dart: layout 430
+00:16 +24: test/widget_test.dart: layout 768
+00:17 +25: test/widget_test.dart: layout 1024
+00:18 +26: test/widget_test.dart: golden home
+00:18 +27: test/widget_test.dart: golden wallet
+00:18 +28: test/widget_test.dart: golden ring
+00:18 +29: test/widget_test.dart: golden bag
+00:18 +30: test/widget_test.dart: golden checkout
+00:18 +31: test/widget_test.dart: guest tabs, empty and missing views
+00:18 +32: test/widget_test.dart: search uses most recent debounce value
+00:19 +33: test/widget_test.dart: (tearDownAll)
+00:19 +33: All tests passed!
