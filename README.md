@@ -18,8 +18,8 @@ The default environment is `demo`. The entry point rejects all other environment
 
 ## Try the store
 
-1. Browse as a guest. Search for **wallet**, select Tan, add it to the bag, then start checkout. Enter a fictional Indian mobile such as `9876543210` and use **123456**. The code lasts five minutes with five attempts and a 30-second resend delay. Edit number or resend to invalidate the previous challenge.
-2. Skip the optional profile. Add an address using PIN `400001`. PINs beginning with 9 are unsupported. Black variants also exclude PINs beginning with 7.
+1. Wait for the splash screen. Enter a fictional Indian mobile such as `9876543210`, tap **Send OTP**, enter **123456** and tap **Verify**. The code lasts five minutes with five attempts and a 30-second resend delay. Editing the number or resending invalidates the previous challenge.
+2. Verification opens the Home dashboard directly. Complete the optional profile from Account → Edit profile. Search for **wallet**, select Tan and add it to the bag. Start checkout and add an address using PIN `400001`. PINs beginning with 9 are unsupported. Black variants also exclude PINs beginning with 7.
 3. Put two tan Alto wallets and one gold Pearl Drops pair in the bag. **GIFT300** takes ₹300 off ₹3,997, then demo shipping adds ₹49. Expect ₹3,746 or ₹4,046 after removing the code. GST is already included. The Atlas Passport Cover triggers a ₹100 per-unit repricing at checkout. Accept the revised quote to continue.
 4. Choose UPI, cards or net banking and select the simulated result. **Pending** keeps the attempt until Check status. Restarting with a pending attempt restores the status page. **Failure** keeps the purchase for retry. COD is available through ₹5,000. Buy now uses a separate one-line purchase.
 5. Try the Twist Ring in Gold and IN 10. Switching to Silver clears that size. Gold IN 14 is sold out. The Loop Key Fob is unavailable. The passport cover starts without reviews.
@@ -28,8 +28,10 @@ The default environment is `demo`. The entry point rejects all other environment
 
 ## Implementation
 
+Signed-out visitors can choose **Continue as guest** to browse, save items and use the cart for this session. Checkout and private account pages require sign-in. Terms and Privacy remain available on the login screen. A restored session opens Home after the splash or restores a pending payment. Signing out or deleting the demo account clears the session and returns to mobile login.
+
 - [Configuration](lib/app/config.dart) centralizes the demo environment, brand, locale, country prefix and gift flag. [Routing](lib/app/app.dart) uses go_router with indexed tab branches, sign-in gates and scoped resource lookup.
-- [Core](lib/core) holds variant selection, validation, paise calculations, quotes, OTP challenges and the store controller. Riverpod injects the controller at bootstrap. An inherited notifier shares updates with routes. [Demo adapters](lib/demo) provide 25 products across 21 categories, collections, offer eligibility and payment outcomes.
+- [Core](lib/core) holds variant selection, validation, paise calculations, quotes, OTP challenges and the store controller. Riverpod injects the controller at bootstrap. An inherited notifier shares updates with routes. [Demo adapters](lib/demo) provide 27 products across 21 categories, collections, offer eligibility and payment outcomes.
 - [Features](lib/features) implement discovery, shopping, sign-in, orders and account screens. [Shared UI](lib/shared/ui.dart) provides the theme, product tiles and common controls. English (India) and Material localization delegates are enabled. UI copy remains English.
 - Demo storage serializes one versioned JSON snapshot using SharedPreferencesAsync. A payment attempt is persisted before the simulated gateway resolves it. Account-scoped records and counters live locally. Guest data merges by product and SKU with a replay identifier. No credentials or payment instruments are issued. This storage is unsuitable for real secrets or financial durability.
 
@@ -38,6 +40,10 @@ The default environment is `demo`. The entry point rejects all other environment
 Open the [Android release Home screenshot](docs/android-home.png) captured on the Pixel 3a emulator.
 
 These are Flutter golden renders at 390 × 844 logical pixels with bundled fonts and sample data.
+
+| Splash | Sign in | OTP |
+|---|---|---|
+| ![Splash](test/goldens/splash.png) | ![Sign in](test/goldens/login.png) | ![OTP](test/goldens/otp.png) |
 
 | Home | Wallet | Ring |
 |---|---|---|

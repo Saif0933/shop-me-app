@@ -6,15 +6,17 @@ Windows 11, Flutter stable 3.44.5, Dart 3.12.2, Android SDK build-tools 36.0.0 a
 |---|---|
 | `dart format --output=none --set-exit-if-changed lib test integration_test` | Passed. 24 Dart files, zero changes. |
 | `flutter analyze --no-pub` | No issues. |
-| `flutter test --no-pub -j 1 -r expanded` | 33 passed, including five visual baselines. |
-| `flutter test integration_test -d emulator-5554 --no-pub -r expanded` | Six tests passed in debug on Android. The device run preceded the final address-form validation, login Back handling, launcher icon and Cupertino font updates. The final host suite covers the revised address form. |
+| `flutter test --no-pub -j 1 -r expanded` | 36 passed, including eight visual baselines across the splash, login, OTP, dashboard and shopping screens. |
+| `flutter test integration_test -d emulator-5554 --no-pub -r expanded` | All six passed on the Android emulator, including the login-first flow and dashboard redirect. |
 | `flutter build apk --release --dart-define=APP_ENV=demo` | Built the Android demo using the template debug signing configuration. Local artifact at `build/app/outputs/flutter-apk/app-release.apk`. |
-| APK smoke test | Android SDK apksigner verified v2 signing. Installed and cold-launched the final APK. The [Home screenshot](android-home.png) was captured after dismissing an unrelated emulator Bluetooth service error. Saved the ring, force-stopped the app, relaunched and verified the saved state via its accessible label. |
+| Earlier APK smoke test | Before the login-first update, installed and cold-launched the demo and captured the [Home screenshot](android-home.png). Saved the ring, force-stopped the app, relaunched and verified the saved state via its accessible label. |
 | iOS | Unavailable on Windows. macOS, Xcode, signing and device verification remain. |
 
 See the [host test output](tests.txt), [device test output](android-tests.txt) and [build summary](build.txt). Local absolute project paths in the logs have been shortened.
 
 ## Findings and limits
+
+- The revised launch sequence shows the brand while restoring local state. Signed-out users must verify a mobile number before opening the dashboard. The new tests check deep-link protection, restored sessions, incorrect codes, resend, number editing and the dashboard Back stack. Only terms and privacy are accessible before login.
 
 - The initial restore retry returned a Future from setState. A scrolled-off gallery also lost its PageController when a variant changed. Both have regression tests. The 320 dp layout uses double text scaling in the host suite. Other widths are 390, 430, 768 and 1024 dp.
 - The first Android debug dependency download hit a transient Maven DNS error and Gradle's retry succeeded. Release compilation with `--no-pub` after Flutter tests picked up an integration-test registration. The default release build regenerates the registrant. No generated Java edits are required.

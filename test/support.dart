@@ -22,7 +22,6 @@ Store demo({Memory? disk, DateTime Function()? clock}) => Store(
 void login(Store s, [String phone = '9876543210']) {
   s.send(phone, 'login');
   s.verify(s.challenge!.id, '123456', 'login');
-  s.update({'onboard': false});
 }
 
 void address(Store s, [String pin = '400001']) => s.address({

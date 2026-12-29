@@ -1,4 +1,5 @@
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import '../shared/ui.dart';
 import '../features/account.dart';
 import '../features/auth.dart';
@@ -12,9 +13,9 @@ const tabs = ['Home', 'Categories', 'Wishlist', 'Cart', 'Account'];
 const icons = [
   Icons.home_outlined,
   Icons.grid_view_outlined,
-  Icons.favorite_border,
-  Icons.shopping_bag_outlined,
-  Icons.person_outline,
+  CupertinoIcons.heart,
+  CupertinoIcons.cart,
+  CupertinoIcons.person,
 ];
 const screens = [Home(), Categories(), Wishlist(), Cart(), Account()];
 
@@ -87,6 +88,7 @@ class Shell extends StatelessWidget {
     Widget icon(int i) => i == 3
         ? Badge.count(
             count: s.count,
+            backgroundColor: const Color(0xff53060d),
             isLabelVisible: s.count > 0,
             child: Icon(icons[i]),
           )
@@ -117,46 +119,88 @@ class Shell extends StatelessWidget {
       ),
       bottomNavigationBar: wide
           ? null
-          : NavigationBar(
-              height: 72,
-              backgroundColor: Colors.white,
-              indicatorColor: const Color(0xffeee2d5),
-              labelBehavior: context.compact
-                  ? NavigationDestinationLabelBehavior.onlyShowSelected
-                  : NavigationDestinationLabelBehavior.alwaysShow,
-              selectedIndex: shell.currentIndex,
-              onDestinationSelected: select,
-              destinations: [
-                for (int i = 0; i < 5; i++)
-                  NavigationDestination(
-                    icon: icon(i),
-                    label: tabs[i],
-                    tooltip: tabs[i],
+          : DecoratedBox(
+              decoration: const BoxDecoration(
+                color: Color(0xfffff6ed),
+                border: Border(top: BorderSide(color: Color(0xffdbc4b3))),
+              ),
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 6,
                   ),
-              ],
+                  child: Row(
+                    children: [
+                      for (int i = 0; i < tabs.length; i++)
+                        Expanded(
+                          child: Semantics(
+                            selected: shell.currentIndex == i,
+                            button: true,
+                            child: Tooltip(
+                              message: tabs[i],
+                              child: InkWell(
+                                onTap: () => select(i),
+                                child: Container(
+                                  margin: EdgeInsets.symmetric(
+                                    horizontal: context.compact ? 1 : 6,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: shell.currentIndex == i
+                                        ? const Color(0xfff7dcd4)
+                                        : null,
+                                    borderRadius: BorderRadius.circular(17),
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconTheme(
+                                        data: const IconThemeData(
+                                          color: Color(0xff430409),
+                                          size: 25,
+                                        ),
+                                        child: i == 0 && shell.currentIndex == 0
+                                            ? const Icon(Icons.home_rounded)
+                                            : icon(i),
+                                      ),
+                                      FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          tabs[i],
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            fontVariations: [
+                                              FontVariation('wght', 480),
+                                            ],
+                                            height: 1.35,
+                                            color: Color(0xff34060a),
+                                            letterSpacing: -.2,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
             ),
     );
   }
 }
 
-bool safeNext(String path) => RegExp(
-  r'^/(?:home|account(?:/edit|/delete)?|addresses(?:/edit)?|notifications|checkout(?:/payment|/(?:success|failed|status)/[a-zA-Z0-9]+)?|orders(?:/[a-zA-Z0-9]+(?:/track|/cancel|/return|/review)?)?|requests/[a-zA-Z0-9]+)$',
-).hasMatch(path);
 GoRouter routes(Store store, String? initial) {
-  GoRoute route(
-    String path,
-    Widget Function(GoRouterState) build, {
-    bool auth = false,
-  }) => GoRoute(
-    path: path,
-    redirect: auth
-        ? (_, state) => store.signed
-              ? null
-              : '/login?next=${Uri.encodeComponent(state.uri.path)}'
-        : null,
-    builder: (_, state) =>
-        auth && !store.signed ? const Missing() : build(state),
-  );
+  GoRoute route(String path, Widget Function(GoRouterState) build) =>
+      GoRoute(path: path, builder: (_, state) => build(state));
   Widget owned(GoRouterState state, String field, Widget Function(Json) build) {
     final data = store.find(field, state.pathParameters['id']);
     return data == null ? const Missing() : build(data);
@@ -169,21 +213,51 @@ GoRouter routes(Store store, String? initial) {
 
   return GoRouter(
     initialLocation: initial ?? '/',
+    redirect: (_, state) {
+      final path = state.uri.path;
+      if (path == '/verify') {
+        final purpose = state.uri.queryParameters['delete'] == 'true'
+            ? 'delete'
+            : 'login';
+        if (store.challenge?.purpose == purpose &&
+            store.signed == (purpose == 'delete')) {
+          return null;
+        }
+        return store.signed ? '/home' : '/login';
+      }
+      if (!store.signed) {
+        const public = {'/login', '/policies/terms', '/policies/privacy'};
+        if (store.browsingAsGuest) {
+          const browsing = {
+            '/home',
+            '/categories',
+            '/categories/products',
+            '/products',
+            '/search',
+            '/wishlist',
+            '/cart',
+            '/offers',
+            '/account',
+            '/help',
+          };
+          if (browsing.contains(path) ||
+              path.startsWith('/collection/') ||
+              path.startsWith('/product/') ||
+              path.startsWith('/policies/')) {
+            return null;
+          }
+        }
+        return public.contains(path) ? null : '/login';
+      }
+      if (path == '/' || path == '/login') {
+        final attempt = store.pending;
+        return attempt == null ? '/home' : "/checkout/status/${attempt['id']}";
+      }
+      return null;
+    },
     errorBuilder: (_, _) => const Missing(),
     routes: [
-      GoRoute(
-        path: '/',
-        redirect: (_, state) {
-          if (store.pending != null) {
-            return "/checkout/status/${store.pending!['id']}";
-          }
-          if (store.newUser) return '/welcome';
-          if (store.resume != null && safeNext(store.resume!)) {
-            return store.resume!;
-          }
-          return '/home';
-        },
-      ),
+      route('/', (_) => const SizedBox.shrink()),
       StatefulShellRoute.indexedStack(
         builder: (_, _, shell) => Shell(shell),
         branches: [
@@ -210,16 +284,12 @@ GoRouter routes(Store store, String? initial) {
             ),
         ],
       ),
-      route('/login', (st) {
-        if (store.signed) return const Missing();
-        final path = st.uri.queryParameters['next'] ?? '/account';
-        return safeNext(path) ? Login(path) : const Missing();
-      }),
+      route('/login', (_) => const Login()),
       route(
         '/verify',
         (st) => Verify(deletion: st.uri.queryParameters['delete'] == 'true'),
       ),
-      route('/welcome', (_) => const ProfileForm(welcome: true), auth: true),
+      route('/welcome', (_) => const ProfileForm(welcome: true)),
       route('/search', (_) => const Search()),
       route(
         '/product/:id',
@@ -243,14 +313,14 @@ GoRouter routes(Store store, String? initial) {
         }),
       ),
       route('/offers', (st) => Offers(st.uri.queryParameters['bag'] == 'true')),
-      route('/addresses', (_) => const Addresses(), auth: true),
+      route('/addresses', (_) => const Addresses()),
       route('/addresses/edit', (st) {
         final id = st.uri.queryParameters['id'],
             a = store.find('addresses', id);
         return id != null && a == null ? const Missing() : AddressForm(a);
-      }, auth: true),
-      route('/checkout', (_) => const Checkout(), auth: true),
-      route('/checkout/payment', (_) => const Payment(), auth: true),
+      }),
+      route('/checkout', (_) => const Checkout()),
+      route('/checkout/payment', (_) => const Payment()),
       for (final type in ['success', 'status', 'failed'])
         route('/checkout/$type/:id', (st) {
           final key = st.pathParameters['id'];
@@ -262,31 +332,18 @@ GoRouter routes(Store store, String? initial) {
           return o == null || o['id'] != key
               ? const Missing()
               : Outcome(type, o);
-        }, auth: true),
-      route('/orders', (_) => const Orders(), auth: true),
-      route(
-        '/orders/:id',
-        (st) => owned(st, 'orders', OrderView.new),
-        auth: true,
-      ),
-      route(
-        '/orders/:id/track',
-        (st) => owned(st, 'orders', Tracking.new),
-        auth: true,
-      ),
+        }),
+      route('/orders', (_) => const Orders()),
+      route('/orders/:id', (st) => owned(st, 'orders', OrderView.new)),
+      route('/orders/:id/track', (st) => owned(st, 'orders', Tracking.new)),
       for (final kind in ['return', 'cancel', 'review'])
         route(
           '/orders/:id/$kind',
           (st) => owned(st, 'orders', (o) => OrderAction(o, kind)),
-          auth: true,
         ),
-      route(
-        '/requests/:id',
-        (st) => owned(st, 'requests', RequestView.new),
-        auth: true,
-      ),
-      route('/account/edit', (_) => const ProfileForm(), auth: true),
-      route('/notifications', (_) => const Inbox(), auth: true),
+      route('/requests/:id', (st) => owned(st, 'requests', RequestView.new)),
+      route('/account/edit', (_) => const ProfileForm()),
+      route('/notifications', (_) => const Inbox()),
       route(
         '/help',
         (st) =>
@@ -294,7 +351,7 @@ GoRouter routes(Store store, String? initial) {
       ),
       route('/policies/:slug', (st) => Policy(st.pathParameters['slug']!)),
       route('/settings', (_) => const Settings()),
-      route('/account/delete', (_) => const DeleteAccount(), auth: true),
+      route('/account/delete', (_) => const DeleteAccount()),
     ],
   );
 }

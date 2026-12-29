@@ -113,7 +113,7 @@ class Settings extends StatelessWidget {
                         ) &&
                         context.mounted) {
                       s.logout();
-                      context.go('/home');
+                      context.go('/login');
                     }
                   },
           ),
@@ -128,13 +128,7 @@ class Inbox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.shop;
-    final notices = {
-      if (s.user['service'] != false)
-        for (final o in s.rows('orders'))
-          "${o['id']} · ${o['status']}": "/orders/${o['id']}",
-      if (s.user['marketing'] == true)
-        'Demo offer · GIFT300': '/offers?bag=true',
-    };
+    final notices = s.notices;
     return Frame(
       'Notifications',
       page([

@@ -1,12 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shop_me/shared/ui.dart';
-import 'package:shop_me/app/app.dart';
 import 'support.dart';
 
 void main() {
   test('catalogue coverage, variant, facets and incompatible size', () {
     final s = demo();
-    expect(s.products.length, 25);
+    expect(s.products.length, 27);
     expect(s.products.map((p) => p.category).toSet(), hasLength(21));
     final p = s.product('ring')!, a = Selection(p);
     a.change('Gold');
@@ -85,7 +84,6 @@ void main() {
     s.logout();
     login(s, '8765432109');
     expect(s.find('orders', key), isNull);
-    expect(safeNext('https://example.org'), false);
   });
   test('INR, coupons, serviceability, price consent and expiry', () {
     var t = DateTime(2026);

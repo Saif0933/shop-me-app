@@ -96,6 +96,7 @@ void main() {
   );
   testWidgets('wishlist variant, save, undo and bag edit', (t) async {
     final s = demo();
+    login(s);
     s.save('wallet');
     await t.pumpWidget(StoreApp(s, initial: '/wishlist'));
     await t.pumpAndSettle();
@@ -121,6 +122,7 @@ void main() {
   });
   testWidgets('filters, sorting, tab retention and pagination', (t) async {
     final s = demo();
+    login(s);
     await t.pumpWidget(StoreApp(s, initial: '/home'));
     await t.pumpAndSettle();
     await tapText(t, 'Leather');
@@ -137,7 +139,7 @@ void main() {
     await tapText(t, 'Show results');
     await tapText(t, 'Sort');
     await tapText(t, 'Price low to high');
-    expect(find.textContaining('11 products'), findsOneWidget);
+    expect(find.textContaining('12 products'), findsOneWidget);
     await t.tap(find.text('Cart'));
     await t.pumpAndSettle();
     await t.tap(find.text('Home'));
@@ -187,7 +189,8 @@ void main() {
       await tapText(t, 'Sign out');
       await tapText(t, 'Sign out');
       expect(s.signed, false);
-      expect(find.text('AURELLE'), findsOneWidget);
+      expect(find.byKey(const Key('phone')), findsOneWidget);
+      expect(find.text('New Arrivals'), findsNothing);
     },
   );
   test('split shipments, cancellation and revised line prices', () async {

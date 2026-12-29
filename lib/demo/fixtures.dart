@@ -5,6 +5,8 @@ class DemoCatalogue implements Catalogue {
   final collections = {
     'edit': ['satchel', 'hoops', 'chain', 'wallet', 'ring', 'tote'],
     'new': [
+      'mira',
+      'pearl',
       'ring',
       'satchel',
       'wallet',
@@ -251,11 +253,29 @@ class DemoCatalogue implements Catalogue {
       '21 mm · 5 g',
       'Glass pearl · post backs · pair',
     ),
+    (
+      'mira',
+      'Mira Shoulder Bag',
+      'Handbags',
+      'Cognac',
+      3499,
+      '26 × 18 × 9 cm',
+      'Quilted leather · chain strap · gold-tone clasp',
+    ),
+    (
+      'pearl',
+      'Pearl Drop Earrings',
+      'Earrings',
+      'Gold',
+      1899,
+      '25 mm · 7 g',
+      'Glass pearl · gold-tone posts · pair',
+    ),
   ];
   @override
   late final products = List.generate(_items.length, (i) {
     final (id, name, category, finish, price, dimensions, details) = _items[i];
-    final leather = i < 10 || i == 21 || i == 23;
+    final leather = i < 10 || i == 21 || i == 23 || id == 'mira';
     final guide = switch (category) {
       'Rings' => {
         'IN 10': '15.9 mm / 50 mm',
@@ -310,7 +330,7 @@ class DemoCatalogue implements Catalogue {
       leather
           ? 'Wipe with a dry soft cloth. Store away from moisture and direct heat.'
           : 'Avoid water and perfume. Wipe after wear and store separately.',
-      ![7, 11, 24].contains(i),
+      i != 7 && category != 'Earrings',
       variants,
       guide,
       i == 8

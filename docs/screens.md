@@ -2,11 +2,11 @@
 
 | ID | Screen or sheet | Implementation | Test | Status |
 |---|---|---|---|---|
-| 01 | Launch / | [main.dart](../lib/main.dart) | W | Demo · Restore retry |
-| 02 | Mobile login /login | [auth.dart](../lib/features/auth.dart) | F | Demo · UI exercised |
+| 01 | Launch / | [main.dart](../lib/main.dart) | W, F | Demo · Splash, retry, signed-in and signed-out routing |
+| 02 | Mobile login /login | [login.dart](../lib/features/login.dart) | W, F | Demo · Mobile OTP, guest browsing and policy links |
 | 03 | Verify /verify | [auth.dart](../lib/features/auth.dart) | F | Demo · Demo SMS |
-| 04 | New customer /welcome | [auth.dart](../lib/features/auth.dart) | F | Demo · Skip exercised |
-| 05 | Home /home | [catalog.dart](../lib/features/catalog.dart) | W | Demo · UI exercised |
+| 04 | New customer /welcome | [auth.dart](../lib/features/auth.dart) | F | Optional profile bypassed after OTP per updated launch flow |
+| 05 | Home /home | [home.dart](../lib/features/home.dart) | W | Demo · Campaigns, categories, wishlist and cart |
 | 06 | Categories /categories | [catalog.dart](../lib/features/catalog.dart) | W | Demo · UI exercised |
 | 07 | Collection /collection/:id | [catalog.dart](../lib/features/catalog.dart) | R | Demo · UI exercised |
 | 08 | Search /search | [catalog.dart](../lib/features/catalog.dart) | W, F | Demo · Debounce |
@@ -56,7 +56,7 @@ A route smoke check verifies a screen builds with the fixture and checks for mis
 
 | Scenario | Automated evidence | Limits |
 |---|---|---|
-| 1 | F covers edit, resend, invalid old challenge and resumed checkout. S replays guest merge. | Clock is advanced in the fixture. |
+| 1 | F covers splash, edit, resend, invalid code, successful dashboard navigation and checkout. S replays legacy guest merge. | Clock is advanced in the fixture. |
 | 2 | F searches and changes ring finish. W selects a size at five widths. R retains filters across tab changes. | S checks the sold-out combination. |
 | 3 | F completes necklace COD with two existing bag lines. | Demo stocks only. |
 | 4 | F applies GIFT300, verifies totals and blocks an unsupported PIN. | Addresses are inserted through the store. R covers address entry separately. |

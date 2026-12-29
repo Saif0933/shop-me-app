@@ -1,205 +1,15 @@
 import 'dart:async';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import '../shared/ui.dart';
 
+part 'home.dart';
+
 const campaigns = {
-  'edit': 'The Signature Edit',
-  'new': 'New arrivals',
+  'edit': 'The Luxe Edit',
+  'new': 'New Arrivals',
   'best': 'Best sellers',
   'recent': 'Recently viewed',
 };
-
-class Home extends StatelessWidget {
-  const Home({super.key});
-  @override
-  Widget build(BuildContext context) {
-    final s = context.shop;
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        title: Text(
-          Config.brand.toUpperCase(),
-          style: title.copyWith(
-            letterSpacing: 3,
-            fontSize: context.compact ? 18 : 24,
-          ),
-        ),
-        actions: [
-          const Text('DEMO', style: caption),
-          action(
-            'Inbox',
-            Icons.notifications_none,
-            () => context.push('/notifications'),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
-          children: [
-            Material(
-              color: Colors.white,
-              shape: const RoundedRectangleBorder(
-                borderRadius: radius,
-                side: BorderSide(color: line),
-              ),
-              child: InkWell(
-                borderRadius: radius,
-                onTap: () => context.push('/search'),
-                child: const Padding(
-                  padding: EdgeInsets.all(12),
-                  child: Row(
-                    children: [
-                      Icon(Icons.search),
-                      gap,
-                      Expanded(
-                        child: Text(
-                          'Search bags, rings and more',
-                          style: TextStyle(color: muted, fontSize: 15),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            gap,
-            Row(
-              children: [
-                for (final (i, d) in departments.indexed) ...[
-                  if (i > 0) gap,
-                  Expanded(
-                    child: Material(
-                      color: const Color(0xffeee4d7),
-                      borderRadius: radius,
-                      child: InkWell(
-                        borderRadius: radius,
-                        onTap: () => context.push('/products?department=$d'),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 12,
-                            horizontal: 4,
-                          ),
-                          child: Wrap(
-                            alignment: WrapAlignment.center,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: 8,
-                            children: [
-                              Icon(
-                                i == 0
-                                    ? Icons.work_outline
-                                    : Icons.diamond_outlined,
-                                size: 21,
-                              ),
-                              Text(d, style: strong),
-                              if (!context.compact)
-                                const Icon(Icons.arrow_forward_ios, size: 12),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            const SizedBox(height: 16),
-            ClipRRect(
-              borderRadius: radius,
-              child: Container(
-                constraints: BoxConstraints(
-                  minHeight: context.width >= 600 ? 280 : 200,
-                ),
-                alignment: Alignment.centerLeft,
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: espresso,
-                  image: DecorationImage(
-                    image: const AssetImage('assets/images/edit.png'),
-                    fit: BoxFit.cover,
-                    colorFilter: context.compact
-                        ? const ColorFilter.mode(
-                            Colors.black45,
-                            BlendMode.darken,
-                          )
-                        : null,
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'CURATED COLLECTION',
-                      style: TextStyle(
-                        fontSize: 10,
-                        letterSpacing: 1.4,
-                        color: Color(0xffffe0ae),
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'The Signature\nEdit',
-                      style: title.copyWith(
-                        color: Colors.white,
-                        fontSize: context.width >= 600 ? 38 : 26,
-                        height: 1.18,
-                      ),
-                    ),
-                    gap,
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        backgroundColor: canvas,
-                        foregroundColor: espresso,
-                        minimumSize: const Size(128, 48),
-                        shape: const RoundedRectangleBorder(
-                          borderRadius: radius,
-                        ),
-                      ),
-                      onPressed: () => context.push('/collection/edit'),
-                      child: const Text('Shop the edit  →'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            for (final id in ['new', 'best', 'recent'])
-              if (id != 'recent' || s.list('recent').isNotEmpty) ...[
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Expanded(child: Text(campaigns[id]!, style: title)),
-                    link('See all', () => context.push('/collection/$id')),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                SingleChildScrollView(
-                  key: PageStorageKey(id),
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (final p in collection(s, id).take(6))
-                        Padding(
-                          padding: const EdgeInsets.only(right: 12),
-                          child: SizedBox(
-                            width: context.scale > 1.35
-                                ? 220
-                                : context.width >= 600
-                                ? 196
-                                : (context.width - 44) / 2,
-                            child: Tile(p),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-          ],
-        ),
-      ),
-    );
-  }
-}
 
 List<Product> collection(Store s, String id) =>
     (id == 'recent'
@@ -395,6 +205,16 @@ class _ListingState extends State<Listing> {
   RangeValues range = const RangeValues(0, 6000);
   final scroll = ScrollController();
   bool pageError = false;
+  @override
+  void initState() {
+    super.initState();
+    if (widget.params['filters'] == 'open') {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) filter(context.read.products.toList());
+      });
+    }
+  }
+
   @override
   void dispose() {
     scroll.dispose();

@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shop_me/app/app.dart';
+import 'package:shop_me/features/catalog.dart';
+import 'package:shop_me/main.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'support.dart';
 
 Future<void> tapText(WidgetTester t, String label) async {
@@ -21,7 +25,9 @@ Future<void> tapText(WidgetTester t, String label) async {
 }
 
 void runFlows({bool device = false}) {
-  testWidgets('guest OTP, edit, checkout, pending and restart', (t) async {
+  testWidgets('splash, mobile, OTP, dashboard, checkout and pending restart', (
+    t,
+  ) async {
     var time = DateTime(2026, 12, 26);
     final disk = Memory(), s = demo(disk: disk, clock: () => time);
     if (!device) {
@@ -35,26 +41,44 @@ void runFlows({bool device = false}) {
       });
     }
     s.add(item(s, 'wallet'));
-    await t.pumpWidget(StoreApp(s, initial: '/cart'));
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [repository.overrideWith((_) => s)],
+        child: const Bootstrap(),
+      ),
+    );
+    expect(find.byKey(const Key('splash')), findsOneWidget);
+    expect(find.byKey(const Key('phone')), findsNothing);
     await t.pumpAndSettle();
-    await tapText(t, 'Checkout · ₹1,548');
+    expect(find.byType(NavigationBar), findsNothing);
     await t.enterText(find.byKey(const Key('phone')), '9876543210');
     await tapText(t, 'Send OTP');
     final old = s.challenge!.id;
-    await tapText(t, 'Edit number');
+    await tapText(t, 'Edit');
     await t.enterText(find.byKey(const Key('phone')), '8765432109');
     await tapText(t, 'Send OTP');
     expect(s.challenge!.id, isNot(old));
     final edited = s.challenge!.id;
     time = time.add(const Duration(seconds: 31));
     await t.pump(const Duration(seconds: 1));
-    await tapText(t, 'Resend OTP');
+    await tapText(t, 'Resend code');
     expect(s.verify(edited, '123456', 'login'), isNotNull);
+    await t.enterText(find.byKey(const Key('otp')), '000000');
+    await t.pumpAndSettle();
+    await tapText(t, 'Verify & Continue');
+    expect(s.signed, false);
+    expect(find.textContaining('Incorrect code'), findsOneWidget);
     await t.enterText(find.byKey(const Key('otp')), '123456');
     await t.pumpAndSettle();
-    await tapText(t, 'Verify');
-    await tapText(t, 'Skip');
+    await tapText(t, 'Verify & Continue');
+    expect(find.text('Skip'), findsNothing);
+    expect(s.signed, true);
+    expect(find.byType(Home), findsOneWidget);
+    expect(GoRouter.of(t.element(find.byType(Home))).canPop(), isFalse);
     expect(s.count, 1);
+    await t.tap(find.byTooltip('Cart').first);
+    await t.pumpAndSettle();
+    await tapText(t, 'Checkout · ₹1,548');
     expect(find.text('Checkout'), findsOneWidget);
     address(s);
     await t.pumpAndSettle();
@@ -75,6 +99,7 @@ void runFlows({bool device = false}) {
     t,
   ) async {
     final s = demo();
+    login(s);
     await t.pumpWidget(StoreApp(s, initial: '/search'));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), 'ring');

@@ -348,6 +348,39 @@ String addressText(Json a) => [
   a['Mobile'],
 ].where((v) => v != null && v != '').join(', ');
 
+// The arrivals sheet has five category photos above two product photos.
+class ArrivalPhoto extends StatelessWidget {
+  final int cell;
+  final bool close;
+  const ArrivalPhoto(this.cell, {this.close = false, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final category = cell < 5;
+    final columns = category ? 5 : 2;
+    final column = category ? cell : cell - 5;
+    final height = category ? 334 / 971 : 637 / 971;
+    return ClipRect(
+      child: Transform.scale(
+        scale: close ? 1.8 : 1.012,
+        child: FractionallySizedBox(
+          widthFactor: columns.toDouble(),
+          heightFactor: 1 / height,
+          alignment: Alignment(
+            2 * column / (columns - 1) - 1,
+            category ? -1 : 1,
+          ),
+          child: Image.asset(
+            'assets/images/arrivals.png',
+            fit: BoxFit.fill,
+            excludeFromSemantics: true,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class Photo extends StatelessWidget {
   final int index;
   final String label;
@@ -370,6 +403,14 @@ class Photo extends StatelessWidget {
         borderRadius: radius,
         child: LayoutBuilder(
           builder: (c, b) {
+            if (index == 25 || index == 26) {
+              return Center(
+                child: AspectRatio(
+                  aspectRatio: 1.28,
+                  child: ArrivalPhoto(index - 20, close: close),
+                ),
+              );
+            }
             final side = b.biggest.shortestSide;
             final dimension = side * (close ? 2.1 : 1.022) * 5;
             final height = dimension * (b.maxHeight / side);

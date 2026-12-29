@@ -39,14 +39,20 @@ class Store extends ChangeNotifier {
   Json get guest => _data['guest'];
   String? get phone => _data['phone'];
   bool get signed => phone != null;
+  Map<String, String> get notices => {
+    if (user['service'] != false)
+      for (final o in rows('orders'))
+        "${o['id']} · ${o['status']}": "/orders/${o['id']}",
+    if (user['marketing'] == true) 'Demo offer · GIFT300': '/offers?bag=true',
+  };
+  // Guest browsing is opt-in for this launch only.
+  bool browsingAsGuest = false;
   Json get user => signed ? _data['accounts'][phone] : guest;
   String get masked =>
       '••••••${(challenge?.phone ?? phone ?? '0000').substring((challenge?.phone ?? phone ?? '0000').length - 4)}';
   bool offline = false, busy = false;
   String? error, notice;
   Challenge? challenge;
-  String? get resume => _data['resume'];
-  bool get newUser => user['onboard'] == true;
   final metrics = <String, int>{};
   final viewed = <String>{};
   final converted = <String>{};
@@ -65,7 +71,11 @@ class Store extends ChangeNotifier {
           saved['seq'] is! int) {
         throw const FormatException();
       }
-      _data = saved;
+      _data = saved..remove('resume');
+      if (phone != null &&
+          (normalize(phone!) != phone || _data['accounts'][phone] is! Json)) {
+        _data.remove('phone');
+      }
       if (user['orders'] is! List || user['bag'] is! Json) {
         throw const FormatException();
       }
@@ -100,11 +110,6 @@ class Store extends ChangeNotifier {
   void toggleOffline() {
     offline = !offline;
     notifyListeners();
-  }
-
-  void setIntent(String? route) {
-    _data['resume'] = route;
-    persist();
   }
 
   void invalidate() {
@@ -143,19 +148,16 @@ class Store extends ChangeNotifier {
       _proof = (phone!, now + 60000);
       return null;
     }
+    browsingAsGuest = false;
     _data['phone'] = c.phone;
     if (_data['accounts'][phone] == null) {
-      _data['accounts'][phone] = _blank()..['onboard'] = true;
+      _data['accounts'][phone] = _blank();
       _seed();
     }
     guest['merge'] ??= id('M');
     merge(guest);
-    if (resume == '/checkout' && pending == null) {
-      user['buy'] = guest['buy'];
-      user['quickCoupon'] = '';
-      user['accepted'] = false;
-      user['method'] = 'UPI';
-      if (guest['coupon'] != null) user['coupon'] = guest['coupon'];
+    if (guest['coupon'] != null && pending == null) {
+      user['coupon'] = guest['coupon'];
     }
     _data['guest'] = _blank();
     changed();
@@ -176,12 +178,12 @@ class Store extends ChangeNotifier {
   }
 
   void logout() {
+    browsingAsGuest = false;
     _proof = null;
     challenge = null;
     quote = null;
     notice = null;
     _data.remove('phone');
-    _data.remove('resume');
     viewed.clear();
     converted.clear();
     changed();
