@@ -1,5 +1,10 @@
 import 'package:share_plus/share_plus.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import '../shared/brand_header.dart';
+import '../shared/order_ui.dart';
 import '../shared/ui.dart';
+
+part 'product_details.dart';
 
 void guide(BuildContext context, Product p) {
   final (icon, text, unit) = switch (p.category) {
@@ -54,53 +59,87 @@ class Picker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = selection, p = a.product;
-    Sku? variant(String value) => p.resolve(a.finish, value);
+    final selected = a.selected;
+    final message = selected == null
+        ? 'Choose ${a.finish == null ? (p.leather ? 'a colour' : 'a finish') : 'a size'} to continue'
+        : selected.stock == 0
+        ? 'Sold out'
+        : 'In stock · ${selected.stock} available';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(p.leather ? 'Colour' : 'Finish · plated brass', style: strong),
-        choices(p.finishes, a.finish, (v) {
-          if (a.change(v)) {
-            context.say(
-              'Size unavailable in this finish. Choose another size.',
-            );
-          }
-          refresh();
-        }),
+        Text(
+          p.leather ? 'Colour' : 'Finish · plated brass',
+          style: _heading(17.5),
+        ),
+        const SizedBox(height: 5),
+        Wrap(
+          spacing: 10,
+          children: [
+            for (final finish in p.finishes)
+              _ProductOption(
+                label: finish,
+                selected: a.finish == finish,
+                swatch: true,
+                onPressed: () {
+                  if (a.change(finish)) {
+                    context.say(
+                      'Size unavailable in this finish. Choose another size.',
+                    );
+                  }
+                  refresh();
+                },
+              ),
+          ],
+        ),
         if (p.sizes.isNotEmpty) ...[
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              const Expanded(child: Text('Size', style: strong)),
-              link('Size guide', () => guide(context, p)),
+              Text('Size', style: _heading(17.5)),
+              TextButton.icon(
+                style: TextButton.styleFrom(
+                  foregroundColor: _wine,
+                  padding: EdgeInsets.zero,
+                ),
+                onPressed: () => guide(context, p),
+                icon: const Icon(Icons.straighten_outlined, size: 18),
+                label: const Text(
+                  'Size guide',
+                  style: TextStyle(decoration: TextDecoration.underline),
+                ),
+              ),
             ],
           ),
-          choices(
-            p.sizes,
-            a.size,
-            (v) {
-              a.size = v;
-              refresh();
-            },
-            disabled: p.sizes.where((v) => variant(v) == null).toSet(),
-            sold: p.sizes.where((v) => variant(v)?.stock == 0).toSet(),
+          Wrap(
+            spacing: 10,
+            children: [
+              for (final size in p.sizes)
+                _ProductOption(
+                  label: size,
+                  selected: a.size == size,
+                  sold: p.resolve(a.finish, size)?.stock == 0,
+                  onPressed: p.resolve(a.finish, size) == null
+                      ? null
+                      : () {
+                          a.size = size;
+                          refresh();
+                        },
+                ),
+            ],
           ),
         ],
+        const SizedBox(height: 5),
         Semantics(
           liveRegion: true,
           child: Text(
-            a.selected == null
-                ? 'Choose ${a.finish == null
-                      ? p.leather
-                            ? 'a colour'
-                            : 'a finish'
-                      : 'a size'} to continue'
-                : a.selected!.stock == 0
-                ? 'Sold out'
-                : 'In stock · ${a.selected!.stock} available',
-            style: TextStyle(
-              color: a.selected == null
+            message,
+            style: orderDetail(
+              13.5,
+              selected == null
                   ? muted
-                  : a.selected!.stock == 0
+                  : selected.stock == 0
                   ? red
                   : green,
             ),
@@ -245,184 +284,159 @@ class _DetailState extends State<Detail> {
     }
   }
 
+  Future<void> openGallery() async {
+    final page = await context.push<int>(
+      '/product/${widget.product.id}/gallery?sku=${a.preview.id}&image=$index',
+    );
+    if (mounted && page != null) controller.jumpToPage(page);
+  }
+
+  Future<void> share(BuildContext anchor) async {
+    final box = anchor.findRenderObject()! as RenderBox;
+    final p = widget.product;
+    try {
+      await SharePlus.instance.share(
+        ShareParams(
+          text:
+              '${Config.brand} · ${p.name} · ${money(a.preview.price)}\naurelle://store/product/${p.id}',
+          sharePositionOrigin: box.localToGlobal(Offset.zero) & box.size,
+        ),
+      );
+    } catch (_) {
+      if (anchor.mounted) anchor.say('Sharing unavailable on this device.');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = widget.product, s = context.shop, v = a.preview;
     final wide = context.width >= 900;
-    final photos = Column(
-      children: [
-        AspectRatio(
-          aspectRatio: 1,
-          child: PageView.builder(
-            controller: controller,
-            onPageChanged: (n) => setState(() => index = n),
-            itemCount: 3,
-            itemBuilder: (c, i) => GestureDetector(
-              onTap: () async {
-                final n = await context.push<int>(
-                  '/product/${p.id}/gallery?sku=${v.id}&image=$index',
-                );
-                if (mounted && n != null) controller.jumpToPage(n);
-              },
-              child: ProductView(v, p, i),
-            ),
-          ),
-        ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            for (var i = 0; i < 3; i++)
-              action(
-                ['Full view', 'Detail', 'Measurements'][i],
-                i == index
-                    ? Icons.radio_button_checked
-                    : Icons.radio_button_off,
-                () => controller.jumpToPage(i),
-              ),
-          ],
-        ),
-      ],
+    final photos = _ProductPhotos(
+      product: p,
+      variant: v,
+      controller: controller,
+      index: index,
+      onPageChanged: (n) => setState(() => index = n),
+      onOpen: openGallery,
+      onShare: share,
     );
-    final description = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(p.name, style: title),
-        Text(money(v.price), style: head),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: link(
-            reviewSummary(s, p),
-            () => context.push('/product/${p.id}/reviews'),
-          ),
-        ),
-        Picker(a, () {
-          setState(() {
-            checked = false;
-          });
-          controller.jumpToPage(0);
-        }, key: options),
-        space,
-        panel([
-          const Text('Delivery & returns', style: strong),
-          gap,
-          TextField(
-            key: const Key('pin'),
-            keyboardType: TextInputType.number,
-            decoration: InputDecoration(
-              labelText: 'Delivery PIN',
-              suffixIcon: link('Check', () => setState(() => checked = true)),
-            ),
-            onChanged: (v) => setState(() {
-              pin = v;
+    final description = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 7),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _ProductIntro(p, v),
+          const _ProductDivider(),
+          Picker(a, () {
+            setState(() => checked = false);
+            controller.jumpToPage(0);
+          }, key: options),
+          const SizedBox(height: 18),
+          _DeliveryCheck(
+            product: p,
+            sku: a.selected,
+            pin: pin,
+            checked: checked,
+            onChanged: (value) => setState(() {
+              pin = value;
               checked = false;
             }),
+            onCheck: () {
+              FocusScope.of(context).unfocus();
+              setState(() => checked = true);
+            },
           ),
-          if (checked)
-            note(
-              !validPin(pin)
-                  ? 'Enter a six-digit PIN'
-                  : a.selected == null
-                  ? 'Select your options first'
-                  : v.stock == 0 || !v.delivers(pin)
-                  ? 'Delivery unavailable'
-                  : 'Demo estimate · 3–5 working days',
-              good: a.selected != null && v.stock > 0 && v.delivers(pin),
-            ),
-          gap,
-          Text(p.policy),
-          nav(context, 'Return policy', '/policies/returns'),
-        ]),
-        Text(p.details),
-        ExpansionTile(
-          title: const Text('Specifications'),
-          children: [
-            pair('Material', p.material),
-            pair('Dimensions', p.dimensions),
-            pair(p.leather ? 'Colour' : 'Plating', v.finish),
-          ],
-        ),
-        ExpansionTile(
-          title: const Text('Care & warranty'),
-          children: [
-            Text(p.care),
-            const Text(
-              'Warranty details unavailable in this demo.',
-              style: caption,
-            ),
-          ],
-        ),
-        space,
-        const Text('You may also like', style: title),
-        gap,
-        ProductsGrid(
-          s.products
-              .where((e) => e.department == p.department && p.id != e.id)
-              .take(2)
-              .toList(),
-        ),
-      ],
-    );
-    final buttons = [
-      secondary('Add to bag', () => purchase(false)),
-      primary('Buy now', () => purchase(true)),
-    ];
-    return Frame(
-      p.category,
-      SingleChildScrollView(
-        padding: pad,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (wide)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: photos),
-                  const SizedBox(width: 32),
-                  Expanded(child: description),
-                ],
-              )
-            else ...[
-              photos,
-              description,
-            ],
-            space,
-          ],
-        ),
+          _ProductInfo(p, v),
+        ],
       ),
-      actions: [
-        heart(context, p),
-        Builder(
-          builder: (c) => action('Share', Icons.ios_share, () async {
-            final box = c.findRenderObject()! as RenderBox;
-            try {
-              await SharePlus.instance.share(
-                ShareParams(
-                  text:
-                      '${Config.brand} · ${p.name} · ${money(v.price)}\naurelle://store/product/${p.id}',
-                  sharePositionOrigin:
-                      box.localToGlobal(Offset.zero) & box.size,
-                ),
-              );
-            } catch (_) {
-              if (c.mounted) c.say('Sharing unavailable on this device.');
-            }
-          }),
-        ),
-      ],
-      bottom: context.compact
-          ? Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: buttons,
-            )
-          : Row(
+    );
+    final scale = (context.width / 426).clamp(.85, 1.12);
+    return Scaffold(
+      backgroundColor: orderCream,
+      bottomNavigationBar: _PurchaseBar(purchase),
+      body: SafeArea(
+        bottom: false,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: wide ? 1120 : 590),
+            child: Column(
               children: [
-                Expanded(child: buttons.first),
-                gap,
-                Expanded(child: buttons.last),
+                Center(
+                  child: SizedBox(
+                    width: 500,
+                    child: BrandHeader(
+                      scale,
+                      wordmark: _wine,
+                      leading: IconButton(
+                        tooltip: 'Back',
+                        onPressed: context.back,
+                        icon: const Icon(
+                          CupertinoIcons.chevron_back,
+                          color: _wine,
+                        ),
+                      ),
+                      trailing: IconButton(
+                        tooltip: 'Shopping bag',
+                        onPressed: () => context.go('/cart'),
+                        icon: Badge.count(
+                          count: s.count,
+                          isLabelVisible: s.count > 0,
+                          backgroundColor: _wine,
+                          child: const Icon(
+                            CupertinoIcons.bag,
+                            color: _wine,
+                            size: 27,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.fromLTRB(12, 3, 12, 28),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (wide)
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: photos),
+                              const SizedBox(width: 28),
+                              Expanded(child: description),
+                            ],
+                          )
+                        else ...[
+                          photos,
+                          const SizedBox(height: 9),
+                          description,
+                        ],
+                        const SizedBox(height: 23),
+                        Text('You may also like', style: _heading(22)),
+                        gap,
+                        ProductsGrid(
+                          s.products
+                              .where(
+                                (e) =>
+                                    e.department == p.department &&
+                                    p.id != e.id,
+                              )
+                              .take(2)
+                              .toList(),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ],
             ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -435,26 +449,35 @@ class ProductView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => index == 2
       ? ColoredBox(
-          color: Colors.white,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Flexible(
-                child: FractionallySizedBox(
-                  heightFactor: .65,
+          color: _paper,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 51),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Flexible(
                   child: AspectRatio(
-                    aspectRatio: 1,
+                    aspectRatio: variant.image >= 25 ? 1.28 : 1,
                     child: Photo(variant.image, product.name),
                   ),
                 ),
-              ),
-              const Icon(Icons.straighten),
-              Text(
-                product.dimensions,
-                textAlign: TextAlign.center,
-                style: caption,
-              ),
-            ],
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.straighten_outlined, color: _wine),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        product.dimensions,
+                        textAlign: TextAlign.center,
+                        style: orderDetail(15, _wine),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         )
       : Photo(
@@ -545,10 +568,14 @@ List<Json> reviews(Store s, Product p) => [
   if (p.reviewCount == 2)
     {'stars': 4, 'text': 'Matched the measurements shown.', 'help': 8},
 ];
+String _average(List<Json> rows) =>
+    (rows.fold<int>(0, (n, r) => n + (r['stars'] as int)) / rows.length)
+        .toStringAsFixed(1);
+
 String reviewSummary(Store s, Product p) {
   final rows = reviews(s, p);
   if (rows.isEmpty) return 'No reviews yet';
-  return '★ ${(rows.fold<int>(0, (n, r) => n + (r['stars'] as int)) / rows.length).toStringAsFixed(1)} · ${rows.length} reviews';
+  return '★ ${_average(rows)} · ${rows.length} ${rows.length == 1 ? "review" : "reviews"}';
 }
 
 class Reviews extends StatefulWidget {

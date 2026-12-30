@@ -235,7 +235,8 @@ class _ScriptA extends CustomPainter {
 class _DepartmentBanner extends StatelessWidget {
   final String department;
   final double scale;
-  const _DepartmentBanner(this.department, this.scale);
+  final bool onHome;
+  const _DepartmentBanner(this.department, this.scale, {this.onHome = false});
 
   @override
   Widget build(BuildContext context) {
@@ -244,8 +245,9 @@ class _DepartmentBanner extends StatelessWidget {
       button: true,
       label: 'View all $department',
       child: InkWell(
-        onTap: () =>
-            context.push('/categories/products?department=$department'),
+        onTap: () => context.push(
+          '${onHome ? '' : '/categories'}/products?department=$department',
+        ),
         child: ExcludeSemantics(
           child: Container(
             height: (leather ? 102 : 82) * scale,
@@ -270,7 +272,7 @@ class _DepartmentBanner extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      leather ? 'Leather\nAccessories' : 'Jewellery',
+                      leather && !onHome ? 'Leather\nAccessories' : department,
                       style: title.copyWith(
                         color: _ivory,
                         fontSize: 25.5 * scale,
@@ -310,6 +312,31 @@ class _DepartmentBanner extends StatelessWidget {
   }
 }
 
+class _CategoryPhoto extends StatelessWidget {
+  final int index;
+  final double diameter;
+  const _CategoryPhoto(this.index, this.diameter);
+
+  @override
+  Widget build(BuildContext context) => ClipOval(
+    child: SizedBox.square(
+      dimension: diameter,
+      child: OverflowBox(
+        alignment: Alignment((index % 5) / 2 - 1, (index ~/ 5) * 2 / 3 - 1),
+        minWidth: diameter * 5,
+        maxWidth: diameter * 5,
+        minHeight: diameter * 4,
+        maxHeight: diameter * 4,
+        child: Image.asset(
+          'assets/images/category-tiles.jpg',
+          fit: BoxFit.fill,
+          excludeFromSemantics: true,
+        ),
+      ),
+    ),
+  );
+}
+
 class _CategoryGrid extends StatelessWidget {
   final List<String> keys;
   final int offset;
@@ -334,26 +361,7 @@ class _CategoryGrid extends StatelessWidget {
               onTap: () => context.push('/categories${categoryPath(key)}'),
               child: Column(
                 children: [
-                  ClipOval(
-                    child: SizedBox.square(
-                      dimension: diameter,
-                      child: OverflowBox(
-                        alignment: Alignment(
-                          ((offset + i) % 5) / 2 - 1,
-                          ((offset + i) ~/ 5) * 2 / 3 - 1,
-                        ),
-                        minWidth: diameter * 5,
-                        maxWidth: diameter * 5,
-                        minHeight: diameter * 4,
-                        maxHeight: diameter * 4,
-                        child: Image.asset(
-                          'assets/images/category-tiles.jpg',
-                          fit: BoxFit.fill,
-                          excludeFromSemantics: true,
-                        ),
-                      ),
-                    ),
-                  ),
+                  _CategoryPhoto(offset + i, diameter),
                   SizedBox(height: 3 * scale),
                   Text(
                     switch (key) {

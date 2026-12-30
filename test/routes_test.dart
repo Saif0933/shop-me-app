@@ -95,13 +95,22 @@ void main() {
     },
   );
   testWidgets('wishlist variant, save, undo and bag edit', (t) async {
+    Future<void> selectColour(String colour) async {
+      final chip = find.widgetWithText(ChoiceChip, colour);
+      await t.ensureVisible(chip);
+      await t.pumpAndSettle();
+      await t.tap(chip);
+      await t.pumpAndSettle();
+      expect(t.widget<ChoiceChip>(chip).selected, isTrue);
+    }
+
     final s = demo();
     login(s);
     s.save('wallet');
     await t.pumpWidget(StoreApp(s, initial: '/wishlist'));
     await t.pumpAndSettle();
     await tapText(t, 'Move to bag');
-    await tapText(t, 'Tan');
+    await selectColour('Tan');
     await tapText(t, 'Confirm');
     expect(s.count, 1);
     expect(s.list('saved'), isEmpty);
@@ -110,7 +119,7 @@ void main() {
     await t.tap(find.text('Cart'));
     await t.pumpAndSettle();
     await tapText(t, 'Edit');
-    await tapText(t, 'Black');
+    await selectColour('Black');
     await tapText(t, 'Confirm');
     expect(s.sku(s.bag.keys.first).finish, 'Black');
     await t.pump(const Duration(seconds: 5));

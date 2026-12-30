@@ -1293,6 +1293,87 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byKey(const Key('phone')), findsOneWidget);
   });
+  testWidgets('product details gallery, wishlist, reviews and bag', (t) async {
+    setup(t, 426);
+    t.view.physicalSize = const Size(426, 923);
+    final s = demo();
+    login(s);
+    await t.pumpWidget(StoreApp(s, initial: '/product/mira'));
+    final context = t.element(find.byType(MaterialApp));
+    await t.runAsync(() async {
+      await precacheImage(
+        const AssetImage('assets/images/arrivals.png'),
+        context,
+      );
+    });
+    await t.pumpAndSettle();
+    final back = find.byTooltip('Back');
+    final brand = find.text('AURELLE');
+    final cart = find.byTooltip('Shopping bag');
+    expect(t.getTopRight(back).dx, lessThan(t.getTopLeft(brand).dx));
+    expect(t.getTopRight(brand).dx, lessThan(t.getTopLeft(cart).dx));
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/product_mira.png'),
+    );
+    Future<void> tap(Finder target) async {
+      await t.tap(target);
+      await t.pumpAndSettle();
+    }
+
+    await tap(find.byTooltip('Save to wishlist').first);
+    expect(s.list('saved'), contains('mira'));
+    await tap(find.byTooltip('Measurements'));
+    expect(find.text('26 × 18 × 9 cm'), findsOneWidget);
+    await tap(find.byTooltip('Open gallery'));
+    expect(find.text('3 / 3'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await tap(find.byTooltip('Full view'));
+    await tap(find.text('1 review'));
+    expect(find.text('Reviews'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await tap(find.text('Add to bag'));
+    expect(s.count, 1);
+    await tap(find.text('Continue shopping'));
+    await tap(cart);
+    expect(find.text('My Cart'), findsOneWidget);
+  });
+
+  testWidgets(
+    'product details update price, delivery and specifications with colour',
+    (t) async {
+      setup(t, 390);
+      final s = demo();
+      login(s);
+      await t.pumpWidget(StoreApp(s, initial: '/product/wallet'));
+      await t.pumpAndSettle();
+      Future<void> tap(Finder target) async {
+        await t.ensureVisible(target);
+        await t.pumpAndSettle();
+        await t.tap(target);
+        await t.pumpAndSettle();
+      }
+
+      await tap(find.widgetWithText(ChoiceChip, 'Black'));
+      expect(find.text('₹1,699'), findsOneWidget);
+      final pin = find.byKey(const Key('pin'));
+      await t.ensureVisible(pin);
+      await t.enterText(pin, '700001');
+      await tap(find.text('Check'));
+      expect(find.text('Delivery unavailable'), findsOneWidget);
+      await tap(find.widgetWithText(ChoiceChip, 'Tan'));
+      expect(find.text('Delivery unavailable'), findsNothing);
+      expect(find.text('₹1,499'), findsOneWidget);
+      await tap(find.text('Check'));
+      expect(find.textContaining('3–5 working days'), findsOneWidget);
+      await tap(find.text('Specifications'));
+      expect(find.text('Full-grain leather'), findsOneWidget);
+      expect(find.text('Buy now').hitTestable(), findsOneWidget);
+    },
+  );
+
   for (final width in [320, 390, 430, 768, 1024]) {
     testWidgets('layout $width', (t) async {
       setup(t, width.toDouble(), width == 320 ? 2 : 1);
@@ -1342,7 +1423,7 @@ void main() {
       s.begin();
       if (e.key == 'home') s.add(item(s, 'pearl'));
       await t.pumpWidget(StoreApp(s, initial: e.value));
-      if (e.key == 'bag' || e.key == 'checkout') {
+      if (e.key != 'home') {
         final context = t.element(find.byType(MaterialApp));
         await t.runAsync(
           () => precacheImage(
@@ -1369,6 +1450,79 @@ void main() {
       );
     });
   }
+  testWidgets('home banner loops, pauses, swipes and opens its collection', (
+    t,
+  ) async {
+    setup(t, 390);
+    final s = demo();
+    login(s);
+    await t.pumpWidget(StoreApp(s, initial: '/home'));
+    final context = t.element(find.byType(MaterialApp));
+    await t.runAsync(() async {
+      for (final asset in ['luxe', 'arrivals', 'edit']) {
+        await precacheImage(AssetImage('assets/images/$asset.png'), context);
+      }
+    });
+    await t.pumpAndSettle();
+    final banner = find.byKey(const Key('home-banner'));
+    Future<void> waitForSlide(String name) async {
+      await t.pump(const Duration(seconds: 5));
+      await t.pumpAndSettle();
+      expect(find.bySemanticsLabel('Shop now · $name'), findsOneWidget);
+    }
+
+    await waitForSlide('New Arrivals');
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/home_new.png'),
+    );
+    await waitForSlide('Best sellers');
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/home_best.png'),
+    );
+    await waitForSlide('The Luxe Edit');
+    await t.tap(find.byTooltip('Pause banners'));
+    await t.pumpAndSettle();
+    await waitForSlide('The Luxe Edit');
+    await t.drag(banner, const Offset(310, 0));
+    await t.pumpAndSettle();
+    await waitForSlide('Best sellers');
+    await t.tap(find.byTooltip('Play banners'));
+    await t.pumpAndSettle();
+    await waitForSlide('The Luxe Edit');
+    await t.tap(banner);
+    await t.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'The Luxe Edit'), findsOneWidget);
+  });
+
+  testWidgets(
+    'home category strip scrolls to more categories and preserves position',
+    (t) async {
+      setup(t, 390);
+      final s = demo();
+      login(s);
+      await t.pumpWidget(StoreApp(s, initial: '/home'));
+      await t.pumpAndSettle();
+      final strip = find.byKey(const PageStorageKey('home-categories'));
+      final target = find.text('Backpacks');
+      expect(target.hitTestable(), findsNothing);
+      await t.drag(strip, const Offset(-315, 0));
+      await t.pumpAndSettle();
+      expect(target.hitTestable(), findsOneWidget);
+      final position = t.getCenter(target);
+      await t.tap(target);
+      await t.pumpAndSettle();
+      expect(find.text('Backpacks'), findsOneWidget);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      expect(t.getCenter(target), position);
+      await t.tap(find.text('View all').first);
+      await t.pumpAndSettle();
+      expect(find.text('Shop all'), findsNWidgets(2));
+    },
+  );
+
   testWidgets('home shortcuts, wishlist, quick add and filters', (t) async {
     setup(t, 390);
     t.view.padding = const FakeViewPadding(top: 47, bottom: 34);
