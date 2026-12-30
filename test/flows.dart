@@ -78,11 +78,12 @@ void runFlows({bool device = false}) {
     expect(s.count, 1);
     await t.tap(find.byTooltip('Cart').first);
     await t.pumpAndSettle();
-    await tapText(t, 'Checkout · ₹1,548');
+    expect(find.text('₹1,548'), findsOneWidget);
+    await tapText(t, 'Proceed to Checkout');
     expect(find.text('Checkout'), findsOneWidget);
     address(s);
     await t.pumpAndSettle();
-    await tapText(t, 'Continue to payment');
+    await tapText(t, 'Continue to Payment');
     await tapText(t, 'Pending');
     await tapText(t, 'Pay ₹1,548');
     expect(s.pending, isNotNull);
@@ -194,7 +195,7 @@ void runFlows({bool device = false}) {
     await t.pumpWidget(StoreApp(s, initial: '/product/necklace'));
     await t.pumpAndSettle();
     await tapText(t, 'Buy now');
-    await tapText(t, 'Continue to payment');
+    await tapText(t, 'Continue to Payment');
     await tapText(t, 'COD');
     await tapText(t, 'Place COD order');
     expect(find.text('Due on delivery'), findsOneWidget);

@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import '../shared/brand_header.dart';
 import '../shared/ui.dart';
 
 part 'home.dart';
+part 'categories.dart';
 
 const campaigns = {
   'edit': 'The Luxe Edit',
@@ -20,80 +22,6 @@ List<Product> collection(Store s, String id) =>
         .toList();
 String categoryPath(String name) =>
     '/products?category=${Uri.encodeComponent(name)}';
-
-class Categories extends StatefulWidget {
-  const Categories({super.key});
-  @override
-  State<Categories> createState() => _CategoriesState();
-}
-
-class _CategoriesState extends State<Categories> {
-  String department = departments.first;
-  @override
-  Widget build(BuildContext context) {
-    final items = <String, Product>{};
-    for (final p in context.shop.products.where(
-      (p) => p.department == department,
-    )) {
-      items.putIfAbsent(p.category, () => p);
-    }
-    return Frame(
-      'Categories',
-      ListView(
-        padding: pad,
-        children: [
-          choices(
-            departments,
-            department,
-            (v) => setState(() => department = v),
-          ),
-          nav(
-            context,
-            'View all $department',
-            '/categories/products?department=$department',
-          ),
-          LayoutBuilder(
-            builder: (c, b) {
-              final n = context.scale > 1.5
-                  ? 1
-                  : c.width >= 900
-                  ? 4
-                  : c.width >= 600
-                  ? 3
-                  : 2;
-              return Wrap(
-                spacing: 12,
-                runSpacing: 16,
-                children: [
-                  for (final p in items.values)
-                    SizedBox(
-                      width: (b.maxWidth + 12) / n - 12,
-                      child: InkWell(
-                        onTap: () =>
-                            c.push('/categories${categoryPath(p.category)}'),
-                        child: Column(
-                          children: [
-                            AspectRatio(
-                              aspectRatio: 1,
-                              child: Photo(p.image, p.category),
-                            ),
-                            gap,
-                            Text(p.category, style: strong),
-                          ],
-                        ),
-                      ),
-                    ),
-                ],
-              );
-            },
-          ),
-        ],
-      ),
-      root: true,
-      actions: [action('Search', Icons.search, () => context.push('/search'))],
-    );
-  }
-}
 
 class Search extends StatefulWidget {
   const Search({super.key});

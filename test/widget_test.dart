@@ -2,10 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shop_me/app/app.dart';
+import 'package:shop_me/core/commerce.dart';
+import 'package:shop_me/demo/gateway.dart';
+import 'package:shop_me/features/edit_profile.dart';
 import 'package:shop_me/features/product.dart';
+import 'package:shop_me/shared/profile_photo.dart';
+import 'package:shop_me/shared/ui.dart' show GoRoute, GoRouter, Scope, theme;
 import 'package:shop_me/main.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'support.dart';
+
+class _FreeDelivery extends DemoGateway {
+  @override
+  Bill bill(int amount, String code, int now) =>
+      Bill(amount, super.bill(amount, code, now).savings, 0);
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -33,6 +44,807 @@ void main() {
       t.platformDispatcher.clearTextScaleFactorTestValue();
     });
   }
+
+  testWidgets('edit profile layout and save changes', (t) async {
+    setup(t, 426);
+    t.view.physicalSize = const Size(426, 923);
+    final disk = Memory();
+    final s = demo(disk: disk);
+    login(s, '9876544821');
+    s.update({'name': 'Ananya Roy', 'email': 'ananya@example.com'});
+    await t.pumpWidget(StoreApp(s, initial: '/account'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Edit'));
+    await t.pumpAndSettle();
+    final context = t.element(find.byType(MaterialApp));
+    await t.runAsync(() async {
+      for (final asset in ['portrait', 'satin']) {
+        await precacheImage(
+          AssetImage('assets/images/account-$asset.jpg'),
+          context,
+        );
+      }
+    });
+    await t.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/edit_profile.png'),
+    );
+    expect(find.text('+91 •••••• 4821'), findsOneWidget);
+    expect(find.textContaining('9876544821'), findsNothing);
+    expect(find.byType(TextFormField), findsNWidgets(2));
+    await t.enterText(find.byType(TextFormField).first, '   ');
+    await t.enterText(find.byType(TextFormField).last, 'invalid');
+    await t.tap(find.text('Save Changes'));
+    await t.pumpAndSettle();
+    expect(find.text('Enter your full name'), findsOneWidget);
+    expect(find.text('Check your email address'), findsOneWidget);
+    expect(s.user['name'], 'Ananya Roy');
+    await t.enterText(find.byType(TextFormField).first, ' Ananya Rao ');
+    await t.enterText(find.byType(TextFormField).last, '');
+    await t.pumpAndSettle();
+    await t.tap(find.text('Save Changes'));
+    await t.pumpAndSettle();
+    expect(find.text('Ananya Rao'), findsOneWidget);
+    await s.persist();
+    final restored = demo(disk: disk);
+    await restored.restore();
+    expect(restored.user['name'], 'Ananya Rao');
+    expect(restored.user['email'], '');
+    expect(restored.phone, '+919876544821');
+  });
+
+  testWidgets('edit profile photo preview, save, restore and reset', (t) async {
+    setup(t, 390);
+    final disk = Memory();
+    final s = demo(disk: disk);
+    login(s);
+    s.update({'name': 'Ananya Roy'});
+    final photo = await t.runAsync(() async {
+      final data = await rootBundle.load('assets/images/account-portrait.jpg');
+      return profileThumbnail(
+        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+      );
+    });
+    expect(photo, isNotNull);
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, _) => EditProfile(pickPhoto: (_) async => photo),
+        ),
+        GoRoute(path: '/home', builder: (_, _) => const SizedBox()),
+      ],
+    );
+    addTearDown(router.dispose);
+    await t.pumpWidget(
+      Scope(
+        s,
+        child: MaterialApp.router(theme: theme(), routerConfig: router),
+      ),
+    );
+    await t.pumpAndSettle();
+    Future<void> tap(String text) async {
+      final target = find.text(text);
+      await t.ensureVisible(target);
+      await t.pumpAndSettle();
+      await t.tap(target);
+      await t.pumpAndSettle();
+    }
+
+    await tap('Change photo');
+    await tap('Choose photo');
+    expect(s.user['photo'], isNull);
+    expect(
+      t
+          .widgetList<Image>(find.byType(Image))
+          .any((i) => i.image is MemoryImage),
+      isTrue,
+    );
+    await tap('Save Changes');
+    await s.persist();
+    final restored = demo(disk: disk);
+    await restored.restore();
+    expect(restored.user['photo'], photo);
+    router.go('/');
+    await t.pumpAndSettle();
+    await tap('Change photo');
+    await tap('Use default photo');
+    await tap('Cancel');
+    expect(s.user['photo'], photo);
+    router.go('/');
+    await t.pumpAndSettle();
+    await tap('Change photo');
+    await tap('Use default photo');
+    await tap('Save Changes');
+    expect(s.user['photo'], isNull);
+  });
+
+  testWidgets('edit profile cancel on small screens', (t) async {
+    setup(t, 320, 2);
+    final s = demo();
+    login(s);
+    s.update({'name': 'Demo shopper', 'email': 'old@example.com'});
+    await t.pumpWidget(StoreApp(s, initial: '/account'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Edit'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Change profile photo'));
+    await t.pumpAndSettle();
+    expect(find.text('Choose photo'), findsOneWidget);
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextFormField).first, 'Discard this');
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Cancel'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Cancel'));
+    await t.pumpAndSettle();
+    expect(find.text('My Account'), findsOneWidget);
+    expect(s.user['name'], 'Demo shopper');
+    expect(s.user['email'], 'old@example.com');
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('categories layout and shopping links', (t) async {
+    setup(t, 449);
+    t.view.physicalSize = const Size(449, 876);
+    final s = demo();
+    login(s);
+    s.add(item(s, 'wallet'));
+    s.add(item(s, 'belt'));
+    await t.pumpWidget(StoreApp(s, initial: '/categories'));
+    final context = t.element(find.byType(MaterialApp));
+    await t.runAsync(() async {
+      for (final asset in ['tiles', 'leather', 'jewellery', 'sets']) {
+        await precacheImage(
+          AssetImage('assets/images/category-$asset.jpg'),
+          context,
+        );
+      }
+    });
+    await t.pumpAndSettle();
+    expect(
+      t.getBottomLeft(find.text('Jewellery Sets')).dy,
+      lessThan(t.getTopLeft(find.text('Cart')).dy),
+    );
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/categories.png'),
+    );
+    for (final (target, heading) in [
+      (find.text('Shop all').first, 'Leather'),
+      (find.text('Shop all').last, 'Jewellery'),
+      (find.text('Crossbody'), 'Crossbody bags'),
+      (find.text('Jewellery Sets'), 'Jewellery sets'),
+    ]) {
+      await t.tap(target);
+      await t.pumpAndSettle();
+      expect(find.text(heading), findsWidgets);
+      await t.pageBack();
+      await t.pumpAndSettle();
+    }
+    await t.tap(find.byTooltip('Search'));
+    await t.pumpAndSettle();
+    expect(find.byType(TextField), findsWidgets);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Shopping bag'));
+    await t.pumpAndSettle();
+    expect(find.text('My Cart'), findsOneWidget);
+  });
+
+  for (final (label, file) in [
+    ('Write a review', 'order_review'),
+    ('Return or exchange', 'return_order'),
+    ('Get help', 'order_help'),
+  ]) {
+    testWidgets('order service $label', (t) async {
+      setup(t, 426);
+      t.view.physicalSize = const Size(426, 923);
+      final s = demo();
+      login(s);
+      final o = s.rows('orders').first;
+      await t.pumpWidget(StoreApp(s, initial: "/orders/${o['id']}"));
+      final context = t.element(find.byType(MaterialApp));
+      await t.runAsync(() async {
+        for (final asset in [
+          'catalog.png',
+          'order-delivered.jpg',
+          'account-satin.jpg',
+        ]) {
+          await precacheImage(AssetImage('assets/images/$asset'), context);
+        }
+      });
+      await t.pumpAndSettle();
+      Future<void> tap(Finder f) async {
+        await t.ensureVisible(f);
+        await t.tap(f);
+        await t.pumpAndSettle();
+      }
+
+      await tap(find.text(label));
+      if (file == 'order_review') {
+        expect(find.byType(BottomSheet), findsOneWidget);
+        expect(find.text('Order Details'), findsOneWidget);
+        await tap(find.text('Submit review'));
+        expect(s.rows('reviews'), isEmpty);
+        await tap(find.byTooltip('1 star'));
+        await tap(find.byTooltip('Change item'));
+        await tap(find.textContaining(o['lines'][1]['name']).last);
+        expect(find.text('Tap a star to rate'), findsOneWidget);
+        await tap(find.byTooltip('5 stars'));
+      }
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/$file.png'),
+      );
+      if (file == 'order_review') {
+        await tap(find.text('Submit review'));
+        expect(find.byType(BottomSheet), findsNothing);
+        expect(find.text('Order Details'), findsOneWidget);
+        expect(s.rows('reviews').single['stars'], 5);
+        expect(s.rows('reviews').single['sku'], o['lines'][1]['id']);
+      }
+    });
+  }
+
+  testWidgets('order service exchange with large text on a narrow phone', (
+    t,
+  ) async {
+    setup(t, 320, 2);
+    final s = demo();
+    login(s);
+    final order = s.rows('orders').last;
+    await t.pumpWidget(StoreApp(s, initial: "/orders/${order['id']}/return"));
+    await t.pumpAndSettle();
+    Future<void> tap(Finder target) async {
+      await t.ensureVisible(target);
+      await t.pumpAndSettle();
+      await t.tap(target);
+      await t.pumpAndSettle();
+    }
+
+    final replacement = item(s, 'belt');
+    await tap(find.text('Exchange · ${replacement.size}'));
+    await tap(find.text('Wrong size'));
+    await tap(find.text('Submit request'));
+    await tap(find.text('Confirm'));
+    final request = s.rows('requests').single;
+    expect(request['kind'], 'Exchange');
+    expect(request['replacement'], replacement.id);
+    expect(request['refund'], 0);
+  });
+
+  testWidgets('order service hides expired return while details stay open', (
+    t,
+  ) async {
+    setup(t, 426);
+    var now = DateTime(2026, 12, 26);
+    final s = demo(clock: () => now);
+    login(s);
+    final o = s.rows('orders').first;
+    o['lines'][0]['delivered'] = now
+        .subtract(const Duration(days: 7))
+        .add(const Duration(seconds: 5))
+        .millisecondsSinceEpoch;
+    await t.pumpWidget(StoreApp(s, initial: "/orders/${o['id']}"));
+    await t.pumpAndSettle();
+    expect(find.text('Return or exchange'), findsOneWidget);
+    now = now.add(const Duration(seconds: 5));
+    await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
+    expect(find.text('Return or exchange'), findsNothing);
+    expect(find.text('Write a review'), findsOneWidget);
+  });
+  testWidgets('delivered order details from View Details', (t) async {
+    setup(t, 426);
+    t.view.physicalSize = const Size(426, 923);
+    final s = demo();
+    login(s);
+    final order = s.rows('orders').first;
+    await t.pumpWidget(StoreApp(s, initial: '/orders'));
+    final context = t.element(find.byType(MaterialApp));
+    await t.runAsync(() async {
+      for (final asset in ['catalog.png', 'order-delivered.jpg']) {
+        await precacheImage(AssetImage('assets/images/$asset'), context);
+      }
+    });
+    await t.pumpAndSettle();
+    await t.tap(find.text('View Details').first);
+    await t.pumpAndSettle();
+    expect(find.text('Order Details'), findsOneWidget);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/delivered.png'),
+    );
+    expect(find.text('₹2,547'), findsOneWidget);
+    expect(find.text('+91 •••••• 3210'), findsOneWidget);
+    expect(find.textContaining('9876543210'), findsNothing);
+    await t.tap(find.text('Track order'));
+    await t.pumpAndSettle();
+    expect(find.text('Tracking'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Write a review'));
+    await t.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    await t.tap(find.byTooltip('Close review'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Buy again').first);
+    await t.pumpAndSettle();
+    expect(
+      find.text('Add Alto Bifold Wallet (Tan) for ₹1,499?'),
+      findsOneWidget,
+    );
+    expect(s.count, 0);
+    await t.tap(find.text('Add to bag'));
+    await t.pumpAndSettle();
+    expect(s.bag[order['lines'][0]['id']], 1);
+    expect(find.text('₹2,547'), findsOneWidget);
+    await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Order support'));
+    await t.pumpAndSettle();
+    expect(find.text('Help'), findsOneWidget);
+    expect(find.text(order['id']), findsOneWidget);
+  });
+
+  testWidgets(
+    'delivered order details adapt to large text and cancelled lines',
+    (t) async {
+      setup(t, 320, 2);
+      final s = demo();
+      login(s);
+      final order = s.rows('orders').first;
+      order['lines'][0]['stage'] = 'Cancelled';
+      order['lines'][0]['used'] = 1;
+      order['lines'][0]['price'] = 139900;
+      order['gift'] = 'Happy birthday!';
+      await t.pumpWidget(StoreApp(s, initial: "/orders/${order['id']}"));
+      await t.pumpAndSettle();
+      expect(find.text('Cancelled'), findsOneWidget);
+      expect(find.text('Buy again at ₹1,499'), findsOneWidget);
+      expect(find.text('Return or exchange'), findsNothing);
+      expect(find.textContaining('Happy birthday!'), findsOneWidget);
+      await t.ensureVisible(find.text('Get help'));
+      await t.pumpAndSettle();
+      expect(find.text('Get help').hitTestable(), findsOneWidget);
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets('orders list, search, filters, details, tracking and ratings', (
+    t,
+  ) async {
+    setup(t, 426);
+    t.view.physicalSize = const Size(426, 923);
+    final s = demo(
+      gateway: _FreeDelivery(),
+      clock: () => DateTime(2026, 12, 28),
+    );
+    login(s);
+    address(s);
+    final past = s.rows('orders').first;
+    past['id'] = 'AU1014';
+    past['time'] = DateTime(2026, 12, 14).millisecondsSinceEpoch;
+    past['delivered'] = DateTime(2026, 12, 18).millisecondsSinceEpoch;
+    past['lines'] = [
+      {
+        ...past['lines'].first as Map<String, dynamic>,
+        'name': 'Clara Wallet',
+        'options': 'Cognac',
+        'price': 129900,
+      },
+    ];
+    past['bill'] = const Bill(129900, 0, 0).json;
+    s.update({
+      'orders': [past],
+    });
+    s.add(item(s, 'mira'));
+    s.add(item(s, 'pearl'));
+    s.begin();
+    s.requote();
+    await s.submit('Success');
+    final active = s.rows('orders').first;
+    active['id'] = 'AU1028';
+    active['status'] = 'Shipped';
+    await t.pumpWidget(StoreApp(s, initial: '/orders'));
+    final context = t.element(find.byType(MaterialApp));
+    await t.runAsync(() async {
+      for (final asset in ['catalog', 'arrivals']) {
+        await precacheImage(AssetImage('assets/images/$asset.png'), context);
+      }
+    });
+    await t.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/orders.png'),
+    );
+    Future<void> tap(Finder target) async {
+      await t.tap(target);
+      await t.pumpAndSettle();
+    }
+
+    await tap(find.text('Track Order'));
+    expect(find.text('Tracking'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await tap(find.text('Active'));
+    expect(find.text('Clara Wallet'), findsNothing);
+    await tap(find.text('View Details'));
+    expect(find.text('AU1028'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await tap(find.text('Delivered').first);
+    expect(find.text('Track Order'), findsNothing);
+    await tap(find.text('Rate Order'));
+    expect(find.byType(BottomSheet), findsOneWidget);
+    await t.tap(find.byTooltip('Close review'));
+    await t.pumpAndSettle();
+    await tap(find.text('Cancelled'));
+    expect(find.text('No matching orders.'), findsOneWidget);
+    await tap(find.text('All'));
+    await tap(find.byTooltip('Search orders'));
+    await t.enterText(find.byType(TextField), 'hoULder');
+    await t.pumpAndSettle();
+    expect(find.text('Track Order'), findsOneWidget);
+    expect(find.text('Rate Order'), findsNothing);
+    await t.enterText(find.byType(TextField), '#AU1014');
+    await t.pumpAndSettle();
+    expect(find.text('Clara Wallet'), findsOneWidget);
+    expect(find.text('Track Order'), findsNothing);
+    await tap(find.byTooltip('Close search'));
+    await tap(find.byTooltip('Filter orders'));
+    await tap(find.text('Oldest first'));
+    await tap(find.text('Apply filters'));
+    expect(
+      t.getTopLeft(find.text('Clara Wallet')).dy,
+      lessThan(t.getTopLeft(find.text('Mira Shoulder Bag')).dy),
+    );
+  });
+
+  testWidgets('orders list with large text, cancelled and reviewed items', (
+    t,
+  ) async {
+    setup(t, 320, 2);
+    final s = demo();
+    login(s);
+    final orders = s.rows('orders');
+    orders.first['status'] = 'Out for delivery';
+    final past = orders.last;
+    expect(s.review(past, past['lines'].first, 5, 'Very good'), isTrue);
+    await t.pumpWidget(StoreApp(s, initial: '/orders'));
+    await t.pumpAndSettle();
+    expect(find.text('Out for delivery'), findsOneWidget);
+    await t.tap(find.text('Delivered').first);
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('View Details'));
+    await t.pumpAndSettle();
+    expect(find.text('Rate Order'), findsNothing);
+    await t.ensureVisible(find.text('Cancelled'));
+    await t.pumpAndSettle();
+    orders.first['status'] = 'Cancelled';
+    await t.tap(find.text('Cancelled'));
+    await t.pumpAndSettle();
+    expect(find.text('Order #${orders.first['id']}'), findsOneWidget);
+    expect(find.text('Rate Order'), findsNothing);
+    expect(find.text('Track Order'), findsNothing);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets(
+    'saved addresses select a delivery address independently of default',
+    (t) async {
+      setup(t, 426);
+      t.view.physicalSize = const Size(426, 923);
+      final s = demo();
+      login(s);
+      const common = {
+        'Recipient': 'Ananya Roy',
+        'Mobile': '+919876544821',
+        'City': 'Kolkata',
+        'State': 'West Bengal',
+      };
+      s.address({
+        ...common,
+        'Type': 'Work',
+        'House and street': 'Tower B, Sector V',
+        'Locality': 'Salt Lake',
+        'PIN': '700091',
+      });
+      s.address({
+        ...common,
+        'Type': 'Home',
+        'House and street': '24 Strand Road',
+        'PIN': '700001',
+        'default': true,
+      });
+      final home = s.selected!['id'];
+      s.add(item(s, 'mira'));
+      s.begin();
+      await t.pumpWidget(StoreApp(s, initial: '/checkout'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Change'));
+      await t.pumpAndSettle();
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/addresses.png'),
+      );
+      expect(find.text('SAVED ADDRESSES (2)'), findsOneWidget);
+      expect(find.text('+91 •••••• 4821'), findsNWidgets(2));
+      expect(find.textContaining('9876544821'), findsNothing);
+      await t.tap(find.text('Work'));
+      await t.pumpAndSettle();
+      expect(s.selected?['id'], home);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      expect(s.selected?['id'], home);
+      await t.tap(find.text('Change'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Work'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Deliver to this address'));
+      await t.pumpAndSettle();
+      expect(s.selected?['PIN'], '700091');
+      expect(s.user['default'], home);
+      expect(
+        find.textContaining('Kolkata, West Bengal 700091'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('saved addresses support large text and editing', (t) async {
+    setup(t, 320, 2);
+    final s = demo();
+    login(s);
+    address(s);
+    await t.pumpWidget(StoreApp(s, initial: '/addresses'));
+    await t.pumpAndSettle();
+    expect(find.text('Deliver to this address').hitTestable(), findsOneWidget);
+    await t.ensureVisible(find.text('Edit'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Edit'));
+    await t.pumpAndSettle();
+    expect(find.text('Delivery address'), findsOneWidget);
+    await t.enterText(find.byType(TextFormField).first, 'Edited recipient');
+    await t.pumpAndSettle();
+    final locality = find.widgetWithText(TextFormField, 'Locality');
+    await t.ensureVisible(locality);
+    await t.pumpAndSettle();
+    await t.enterText(locality, 'Fort');
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Save address'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Save address'));
+    await t.pumpAndSettle();
+    expect(s.selected?['Recipient'], 'Edited recipient');
+    expect(find.text('Delivery address'), findsNothing);
+    expect(find.text('Edited recipient'), findsOneWidget);
+  });
+
+  testWidgets('checkout review with free delivery', (t) async {
+    setup(t, 426);
+    t.view.physicalSize = const Size(426, 923);
+    final s = demo(
+      gateway: _FreeDelivery(),
+      clock: () => DateTime(2028, 12, 28),
+    );
+    login(s);
+    s.address({
+      'Recipient': 'Ananya Roy',
+      'Type': 'Home',
+      'House and street': '24 Strand Road',
+      'City': 'Kolkata',
+      'State': 'West Bengal',
+      'PIN': '700001',
+      'Mobile': '+919876544821',
+    });
+    s.add(item(s, 'mira'));
+    s.add(item(s, 'pearl'));
+    s.begin();
+    await t.pumpWidget(StoreApp(s, initial: '/checkout'));
+    final context = t.element(find.byType(MaterialApp));
+    await t.runAsync(
+      () => precacheImage(
+        const AssetImage('assets/images/arrivals.png'),
+        context,
+      ),
+    );
+    await t.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/checkout_review.png'),
+    );
+    expect(find.text('+91 •••••• 4821'), findsOneWidget);
+    expect(find.textContaining('9876544821'), findsNothing);
+    expect(find.textContaining('2–4 Jan'), findsOneWidget);
+    expect(find.text('₹5,398'), findsNWidgets(2));
+    await t.tap(find.text('Change'));
+    await t.pumpAndSettle();
+    expect(find.text('My Addresses'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Apply coupon'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Apply GIFT300'));
+    await t.pumpAndSettle();
+    expect(find.text('₹5,098'), findsOneWidget);
+    await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Continue to Payment'));
+    await t.pumpAndSettle();
+    expect(find.text('Pay ₹5,098'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Edit'));
+    await t.pumpAndSettle();
+    expect(find.text('My Cart'), findsOneWidget);
+  });
+
+  testWidgets('checkout requires acceptance after a price change', (t) async {
+    setup(t, 320, 2);
+    final s = demo();
+    login(s);
+    address(s);
+    s.add(item(s, 'passport'));
+    s.begin();
+    await t.pumpWidget(StoreApp(s, initial: '/checkout'));
+    await t.pumpAndSettle();
+    expect(find.text('Accept the revised price to continue.'), findsOneWidget);
+    expect(find.text('₹1,448'), findsOneWidget);
+    final button = find.widgetWithText(FilledButton, 'Continue to Payment');
+    expect(t.widget<FilledButton>(button).onPressed, isNull);
+    final accept = find.byType(Checkbox);
+    await t.ensureVisible(accept);
+    await t.pumpAndSettle();
+    await t.tap(accept);
+    await t.pumpAndSettle();
+    expect(t.widget<FilledButton>(button).onPressed, isNotNull);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('cart with free delivery', (t) async {
+    setup(t, 426);
+    t.view.physicalSize = const Size(426, 923);
+    final s = demo(gateway: _FreeDelivery());
+    login(s);
+    address(s, '700001');
+    s.add(item(s, 'mira'));
+    s.add(item(s, 'pearl'));
+    await t.pumpWidget(StoreApp(s, initial: '/cart'));
+    final context = t.element(find.byType(MaterialApp));
+    await t.runAsync(
+      () => precacheImage(
+        const AssetImage('assets/images/arrivals.png'),
+        context,
+      ),
+    );
+    await t.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/cart.png'),
+    );
+    expect(find.text('FREE'), findsOneWidget);
+    expect(find.text('₹5,398'), findsNWidgets(2));
+    await t.tap(find.byTooltip('Increase').first);
+    await t.pumpAndSettle();
+    expect(find.text('Subtotal (3 items)'), findsOneWidget);
+    expect(find.text('₹8,897'), findsNWidgets(2));
+    await t.tap(find.byTooltip('Decrease').first);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Save').last);
+    await t.pumpAndSettle();
+    expect(s.count, 1);
+    expect(s.list('saved'), ['pearl']);
+    await t.tap(find.text('Change'));
+    await t.pumpAndSettle();
+    expect(find.text('My Addresses'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Apply Coupon'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Apply GIFT300'));
+    await t.pumpAndSettle();
+    expect(find.text('₹3,199'), findsOneWidget);
+    await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Wishlist').first);
+    await t.pumpAndSettle();
+    expect(find.text('Pearl Drop Earrings'), findsOneWidget);
+  });
+
+  testWidgets('account layout and profile shortcuts', (t) async {
+    setup(t, 426);
+    t.view.physicalSize = const Size(426, 923);
+    final s = demo();
+    login(s, '9876544821');
+    s.update({'name': 'Ananya Roy'});
+    s.add(item(s, 'wallet'));
+    s.add(item(s, 'belt'));
+    await t.pumpWidget(StoreApp(s, initial: '/account'));
+    final context = t.element(find.byType(MaterialApp));
+    await t.runAsync(() async {
+      for (final asset in ['portrait', 'satin']) {
+        await precacheImage(
+          AssetImage('assets/images/account-$asset.jpg'),
+          context,
+        );
+      }
+    });
+    await t.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/account.png'),
+    );
+    expect(find.text('Ananya Roy'), findsOneWidget);
+    expect(find.text('+91 ••••• 4821'), findsOneWidget);
+    await t.tap(find.text('Edit'));
+    await t.pumpAndSettle();
+    expect(find.text('Edit Profile'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Wishlist').first);
+    await t.pumpAndSettle();
+    expect(find.text('My Account'), findsNothing);
+  });
+
+  testWidgets('account shortcuts, policies and sign out', (t) async {
+    setup(t, 390);
+    final s = demo();
+    login(s);
+    await t.pumpWidget(StoreApp(s, initial: '/account'));
+    await t.pumpAndSettle();
+    Future<void> open(String label) async {
+      final target = find.text(label).last;
+      await t.ensureVisible(target);
+      await t.pumpAndSettle();
+      await t.tap(target);
+      await t.pumpAndSettle();
+    }
+
+    for (final entry in {
+      'My Orders': 'My Orders',
+      'Addresses': 'Add New Address',
+      'My Coupons': 'Offers',
+      'Help Centre': 'Help',
+      'Account Settings': 'Settings',
+      'Notifications': 'Notification settings',
+      'My Reviews': 'Write a review',
+      'Returns & Refunds': 'Return or exchange',
+      'Privacy & Policies': 'Privacy',
+    }.entries) {
+      await open(entry.key);
+      expect(find.text(entry.value), findsOneWidget, reason: entry.key);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+    }
+    await open('Log Out');
+    expect(s.signed, isTrue);
+    await open('Sign out');
+    expect(s.signed, isFalse);
+  });
+
+  testWidgets('small account screen supports guests and large text', (t) async {
+    setup(t, 320, 2);
+    final s = demo()..browsingAsGuest = true;
+    await t.pumpWidget(StoreApp(s, initial: '/account'));
+    await t.pumpAndSettle();
+    expect(find.text('Sign in'), findsOneWidget);
+    expect(find.text('Log Out'), findsNothing);
+    await t.tap(find.text('Sign in'));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('phone')), findsOneWidget);
+    login(s);
+    s.update({'name': 'A very long full name for the profile'});
+    await t.pumpWidget(StoreApp(s, key: UniqueKey(), initial: '/account'));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Log Out'));
+    await t.pumpAndSettle();
+    expect(find.text('Log Out').hitTestable(), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
 
   testWidgets('signed out launch and OTP screens', (t) async {
     setup(t, 390);
@@ -133,7 +945,7 @@ void main() {
     store.add(item(store, 'wallet'));
     await t.tap(find.text('Cart'));
     await t.pumpAndSettle();
-    final checkout = find.textContaining('Checkout ·');
+    final checkout = find.text('Proceed to Checkout');
     await t.ensureVisible(checkout);
     await t.tap(checkout);
     await t.pumpAndSettle();
@@ -197,9 +1009,8 @@ void main() {
       expect(find.text('AURELLE'), findsOneWidget);
       await t.tap(find.byIcon(Icons.grid_view_outlined));
       await t.pumpAndSettle();
-      expect(find.text('View all Leather'), findsOneWidget);
-      await t.tap(find.text('Jewellery'));
-      await t.pumpAndSettle();
+      expect(find.text('Shop all'), findsNWidgets(2));
+      expect(find.text('Jewellery'), findsOneWidget);
       await t.ensureVisible(find.text('Rings'));
       await t.tap(find.text('Rings'));
       await t.pumpAndSettle();
@@ -237,6 +1048,15 @@ void main() {
       s.begin();
       if (e.key == 'home') s.add(item(s, 'pearl'));
       await t.pumpWidget(StoreApp(s, initial: e.value));
+      if (e.key == 'bag' || e.key == 'checkout') {
+        final context = t.element(find.byType(MaterialApp));
+        await t.runAsync(
+          () => precacheImage(
+            const AssetImage('assets/images/catalog.png'),
+            context,
+          ),
+        );
+      }
       if (e.key == 'home') {
         final context = t.element(find.byType(MaterialApp));
         await t.runAsync(() async {

@@ -408,14 +408,13 @@ class _Shield extends CustomPainter {
   bool shouldRepaint(_Shield oldDelegate) => false;
 }
 
-class ProfileForm extends StatefulWidget {
-  final bool welcome;
-  const ProfileForm({this.welcome = false, super.key});
+class WelcomeProfile extends StatefulWidget {
+  const WelcomeProfile({super.key});
   @override
-  State<ProfileForm> createState() => _ProfileFormState();
+  State<WelcomeProfile> createState() => _WelcomeProfileState();
 }
 
-class _ProfileFormState extends State<ProfileForm> {
+class _WelcomeProfileState extends State<WelcomeProfile> {
   final form = GlobalKey<FormState>();
   String? name, email;
   @override
@@ -427,15 +426,11 @@ class _ProfileFormState extends State<ProfileForm> {
         if (save && name != null) 'name': name,
         if (save && email != null) 'email': email,
       });
-      if (widget.welcome) {
-        context.go('/home');
-      } else {
-        context.back();
-      }
+      context.go('/home');
     }
 
     return Frame(
-      widget.welcome ? 'Welcome' : 'Edit profile',
+      'Welcome',
       Form(
         key: form,
         child: page([
@@ -444,7 +439,7 @@ class _ProfileFormState extends State<ProfileForm> {
           entry(
             'Name',
             (v) => name = v.trim(),
-            required: !widget.welcome,
+            required: false,
             initial: s.user['name'],
           ),
           entry(
@@ -456,10 +451,10 @@ class _ProfileFormState extends State<ProfileForm> {
             validate: (v) => validEmail(v) ? null : 'Check your email address',
           ),
           primary('Save', () => finish(true)),
-          if (widget.welcome) link('Skip', () => finish(false)),
+          link('Skip', () => finish(false)),
         ]),
       ),
-      onBack: widget.welcome ? () => finish(false) : null,
+      onBack: () => finish(false),
     );
   }
 }

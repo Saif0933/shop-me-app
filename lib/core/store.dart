@@ -504,6 +504,16 @@ class Store extends ChangeNotifier {
     }
   }
 
+  int? returnDeadline(Json order, Json line) {
+    if (lineStatus(order, line) != 'Delivered' ||
+        line['returnable'] != true ||
+        available(line) <= 0) {
+      return null;
+    }
+    final delivered = line['delivered'] ?? order['delivered'];
+    return delivered is int ? delivered + returnPeriod.inMilliseconds : null;
+  }
+
   bool eligible(Json order, Json line, String kind) {
     if (available(line) <= 0) return false;
     if (kind == 'cancel') return lineStatus(order, line) == 'Confirmed';
@@ -513,8 +523,12 @@ class Store extends ChangeNotifier {
         'reviews',
       ).any((v) => v['order'] == order['id'] && v['sku'] == line['id']);
     }
-    return line['returnable'] &&
-        now <= (line['delivered'] ?? order['delivered']) + 604800000;
+    final deadline = returnDeadline(order, line);
+    final time = now;
+    return kind == 'return' &&
+        deadline != null &&
+        time >= deadline - returnPeriod.inMilliseconds &&
+        time < deadline;
   }
 
   int refund(Json order, Json line, int qty) {
@@ -533,7 +547,13 @@ class Store extends ChangeNotifier {
     Json? pickup,
   }) {
     final o = find('orders', key);
-    if (offline || o == null || reason.isEmpty) return null;
+    if (offline ||
+        o == null ||
+        reason.isEmpty ||
+        (kind != 'cancel' && kind != 'return') ||
+        (replacement != null && kind != 'return')) {
+      return null;
+    }
     final l = List<Json>.from(
       o['lines'],
     ).where((e) => e['id'] == skuId).firstOrNull;

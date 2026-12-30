@@ -13,12 +13,13 @@ class Memory implements Storage {
   }
 }
 
-Store demo({Memory? disk, DateTime Function()? clock}) => Store(
-  disk ?? Memory(),
-  DemoCatalogue(),
-  DemoGateway(),
-  clock: clock ?? () => DateTime(2026, 12, 26),
-);
+Store demo({Memory? disk, DateTime Function()? clock, DemoGateway? gateway}) =>
+    Store(
+      disk ?? Memory(),
+      DemoCatalogue(),
+      gateway ?? DemoGateway(),
+      clock: clock ?? () => DateTime(2026, 12, 26),
+    );
 void login(Store s, [String phone = '9876543210']) {
   s.send(phone, 'login');
   s.verify(s.challenge!.id, '123456', 'login');

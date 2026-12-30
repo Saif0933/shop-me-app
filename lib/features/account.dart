@@ -1,4 +1,13 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'orders.dart' show showOrderReview;
+import '../shared/brand_header.dart';
+import '../shared/order_ui.dart';
+import '../shared/service_ui.dart';
+import '../shared/profile_photo.dart';
+import '../shared/shopping_icon.dart';
 import '../shared/ui.dart';
+
+part 'account_screen.dart';
 
 const policies = {
   'terms':
@@ -15,51 +24,81 @@ const policies = {
       'Store leather in a dry place. Keep plated jewellery away from water and fragrance. Check each product for specific care instructions.',
 };
 
-class Account extends StatelessWidget {
-  const Account({super.key});
-  @override
-  Widget build(BuildContext context) {
+Future<void> _signOut(BuildContext context) async {
+  if (await confirm(context, 'Sign out on this device?', 'Sign out') &&
+      context.mounted) {
+    context.read.logout();
+    context.go('/login');
+  }
+}
+
+void _showPolicies(BuildContext context) {
+  sheet<void>(
+    context,
+    'Privacy & Policies',
+    (_, _) => [
+      for (final key in policies.keys)
+        nav(context, key[0].toUpperCase() + key.substring(1), '/policies/$key'),
+    ],
+  );
+}
+
+void _showActivity(BuildContext context, {required bool reviews}) {
+  if (!context.read.signed) {
+    context.push('/login');
+    return;
+  }
+  final kind = reviews ? 'review' : 'return';
+  sheet<void>(context, reviews ? 'My Reviews' : 'Returns & Refunds', (
+    context,
+    _,
+  ) {
     final s = context.shop;
-    return Frame(
-      'Account',
-      page([
-        if (s.signed)
-          panel([
-            Text(
-              (s.user['name'] ?? '') == '' ? 'My profile' : s.user['name'],
-              style: title,
-            ),
-            Text(s.masked),
-            nav(context, 'Edit profile', '/account/edit'),
-          ])
+    final history = s.rows(reviews ? 'reviews' : 'requests');
+    final orders = s
+        .rows('orders')
+        .where(
+          (order) => List<Json>.from(
+            order['lines'],
+          ).any((line) => s.eligible(order, line, kind)),
+        );
+    return [
+      if (history.isEmpty)
+        Text(reviews ? 'No reviews yet.' : 'No requests yet.'),
+      for (final item in history)
+        if (reviews)
+          ListTile(
+            title: Text("${s.owner(item['sku']).name} · ${item['stars']}/5"),
+            subtitle: Text(item['text']),
+            onTap: () => context.push("/orders/${item['order']}"),
+          )
         else
-          panel([
-            const Text('Welcome to ${Config.brand}', style: title),
-            gap,
-            primary('Sign in', () => context.push('/login')),
-          ]),
-        nav(context, 'Orders', '/orders', Icons.shopping_bag_outlined),
-        nav(context, 'Addresses', '/addresses', Icons.location_on_outlined),
-        nav(
-          context,
-          'Notifications',
-          '/notifications',
-          Icons.notifications_outlined,
-        ),
-        nav(context, 'Help', '/help', Icons.help_outline),
-        nav(context, 'Settings', '/settings', Icons.settings_outlined),
-        space,
-        const Text('Demo policies', style: head),
-        for (final key in policies.keys)
           nav(
             context,
-            key[0].toUpperCase() + key.substring(1),
-            '/policies/$key',
+            "${item['kind']} · ${item['id']}",
+            "/requests/${item['id']}",
           ),
-      ]),
-      root: true,
-    );
-  }
+      if (orders.isNotEmpty) ...[
+        space,
+        Text(reviews ? 'Write a review' : 'Return or exchange', style: head),
+        for (final order in orders)
+          if (reviews)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text("Order ${order['id']}"),
+              trailing: const Icon(CupertinoIcons.star),
+              onTap: () => showOrderReview(context, order),
+            )
+          else
+            nav(
+              context,
+              "Order ${order['id']}",
+              "/orders/${order['id']}/return",
+            ),
+      ],
+      if (!reviews) nav(context, 'Return policy', '/policies/returns'),
+    ];
+  });
 }
 
 class Settings extends StatelessWidget {
@@ -101,22 +140,7 @@ class Settings extends StatelessWidget {
         ),
         if (s.signed) ...[
           nav(context, 'Delete account', '/account/delete'),
-          secondary(
-            'Sign out',
-            s.busy
-                ? null
-                : () async {
-                    if (await confirm(
-                          context,
-                          'Sign out on this device?',
-                          'Sign out',
-                        ) &&
-                        context.mounted) {
-                      s.logout();
-                      context.go('/login');
-                    }
-                  },
-          ),
+          secondary('Sign out', s.busy ? null : () => _signOut(context)),
         ],
       ]),
     );
@@ -176,57 +200,138 @@ class _HelpState extends State<Help> {
     final found = faq.entries.where(
       (e) => '${e.key} ${e.value}'.toLowerCase().contains(query),
     );
-    return Frame(
-      'Help',
-      page([
-        entry(
-          'Search FAQs',
-          (v) => setState(() => query = v.toLowerCase()),
-          required: false,
-        ),
-        if (found.isEmpty) const Text('No answers found'),
-        for (final e in found)
-          ExpansionTile(title: Text(e.key), children: [Text(e.value)]),
-        space,
-        if (ticket != null)
-          note('Demo ticket submitted · $ticket', good: true)
-        else ...[
-          const Text('Ask for help', style: title),
-          if (s.signed)
-            choices(
-              ['No order', ...s.rows('orders').map((o) => o['id'] as String)],
-              order ?? 'No order',
-              (v) => setState(() => order = v == 'No order' ? null : v),
-            ),
-          choices(
-            ['Delivery', 'Product', 'Payment', 'Returns'],
-            topic,
-            (v) => setState(() => topic = v),
+    final current = s.find('orders', order);
+    void submit() {
+      if (s.offline || message.isEmpty) {
+        setState(
+          () => error = s.offline
+              ? 'Offline. Reconnect and retry.'
+              : 'Enter a message',
+        );
+        return;
+      }
+      if (ticket != null) return;
+      setState(() => ticket = s.id('T'));
+      s.user['tickets'].add({
+        'id': ticket,
+        'order': order,
+        'topic': topic,
+        'text': message,
+      });
+      s.changed();
+      FocusScope.of(context).unfocus();
+    }
+
+    return ServicePage('Help', [
+      ServiceBanner(
+        Icons.headset_mic_outlined,
+        'How can we help?',
+        current == null
+            ? 'Browse answers or send us a message.'
+            : "Order #${current['id']}  ·  ${current['status']}",
+      ),
+      serviceTitle('Quick answers'),
+      TextFormField(
+        decoration: serviceInput('Search FAQs', icon: CupertinoIcons.search),
+        onChanged: (v) => setState(() => query = v.trim().toLowerCase()),
+      ),
+      const SizedBox(height: 8),
+      if (found.isEmpty)
+        const Text('No answers found')
+      else
+        Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: Column(
+            children: [
+              for (final e in found) ...[
+                ExpansionTile(
+                  key: ValueKey(e.key),
+                  tilePadding: const EdgeInsets.symmetric(horizontal: 3),
+                  childrenPadding: const EdgeInsets.fromLTRB(4, 0, 10, 14),
+                  dense: true,
+                  minTileHeight: 46,
+                  iconColor: _wine,
+                  collapsedIconColor: _wine,
+                  expandedAlignment: Alignment.centerLeft,
+                  title: Text(e.key, style: orderDetail(15, ink)),
+                  children: [Text(e.value, style: orderDetail(14))],
+                ),
+                const Divider(height: 1, color: orderTan, thickness: .6),
+              ],
+            ],
           ),
-          gap,
-          entry('Message', (v) => message = v.trim(), lines: 4),
-          if (error != null) note(error!),
-          primary('Submit', () {
-            if (s.offline || message.isEmpty) {
-              setState(
-                () => error = s.offline
-                    ? 'Offline. Reconnect and retry.'
-                    : 'Enter a message',
-              );
-              return;
-            }
-            setState(() => ticket = s.id('T'));
-            s.user['tickets'].add({
-              'id': ticket,
-              'order': order,
-              'topic': topic,
-              'text': message,
-            });
-            s.changed();
-          }),
+        ),
+      if (ticket != null) ...[
+        const SizedBox(height: 22),
+        Semantics(
+          liveRegion: true,
+          child: ServiceBanner(
+            Icons.check_rounded,
+            'Demo ticket submitted',
+            'Reference #$ticket  ·  $topic',
+          ),
+        ),
+      ] else ...[
+        serviceTitle('Ask for help'),
+        if (s.signed && s.rows('orders').isNotEmpty) ...[
+          serviceCard(
+            Row(
+              children: [
+                const Icon(CupertinoIcons.cube_box, color: _wine),
+                const SizedBox(width: 10),
+                Expanded(child: Text('Order', style: orderHeading(16))),
+                Flexible(
+                  child: Text(
+                    order ?? 'No order',
+                    style: orderDetail(15, _wine),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Icon(CupertinoIcons.chevron_down, size: 18, color: _wine),
+              ],
+            ),
+            onTap: () => sheet<void>(
+              context,
+              'Select order',
+              (c, _) => [
+                for (final id in [
+                  null,
+                  ...s.rows('orders').map((o) => o['id'] as String),
+                ])
+                  ListTile(
+                    title: Text(id ?? 'No order'),
+                    selected: id == order,
+                    onTap: () {
+                      setState(() => order = id);
+                      Navigator.pop(c);
+                    },
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 13),
         ],
-      ]),
-    );
+        serviceOptions(
+          const ['Delivery', 'Product', 'Payment', 'Returns'],
+          topic,
+          (v) => setState(() => topic = v),
+        ),
+        const SizedBox(height: 13),
+        TextFormField(
+          key: const ValueKey('help-message'),
+          decoration: serviceInput('Describe what happened…'),
+          minLines: 3,
+          maxLines: 6,
+          onChanged: (v) {
+            message = v.trim();
+            if (error != null) setState(() => error = null);
+          },
+        ),
+        if (error != null) note(error!),
+        const SizedBox(height: 14),
+        serviceSubmit('Submit', submit, icon: CupertinoIcons.paperplane),
+      ],
+    ]);
   }
 }
 

@@ -3,6 +3,7 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import '../shared/ui.dart';
 import '../features/account.dart';
 import '../features/auth.dart';
+import '../features/edit_profile.dart';
 import '../features/catalog.dart';
 import '../features/product.dart';
 import '../features/cart.dart';
@@ -85,14 +86,57 @@ class Shell extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.shop;
     final wide = context.width >= 768;
-    Widget icon(int i) => i == 3
-        ? Badge.count(
-            count: s.count,
-            backgroundColor: const Color(0xff53060d),
-            isLabelVisible: s.count > 0,
-            child: Icon(icons[i]),
-          )
-        : Icon(icons[i]);
+    final categories =
+        !wide && GoRouterState.of(context).uri.path == '/categories';
+    Widget icon(int i) {
+      final selected = shell.currentIndex == i;
+      if (categories && selected) {
+        return SizedBox.square(
+          dimension: 24,
+          child: Center(
+            child: SizedBox.square(
+              dimension: 19,
+              child: Wrap(
+                spacing: 2,
+                runSpacing: 2,
+                children: [
+                  for (int n = 0; n < 4; n++)
+                    Container(
+                      width: 8.5,
+                      height: 8.5,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(2.5),
+                        border: Border.all(
+                          width: 2.6,
+                          color: const Color(0xff70081a),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }
+      if (categories && i == 0) return const Icon(CupertinoIcons.house);
+      if (i == 3 && !categories) {
+        return Badge.count(
+          count: s.count,
+          backgroundColor: const Color(0xff53060d),
+          isLabelVisible: s.count > 0,
+          child: Icon(selected ? CupertinoIcons.cart_fill : icons[i]),
+        );
+      }
+      if (i == 4 && selected) {
+        return const Icon(
+          CupertinoIcons.person_fill,
+          size: 27,
+          color: Color(0xff76000d),
+        );
+      }
+      return Icon(icons[i]);
+    }
+
     void select(int i) =>
         shell.goBranch(i, initialLocation: shell.currentIndex == i);
     return Scaffold(
@@ -120,16 +164,24 @@ class Shell extends StatelessWidget {
       bottomNavigationBar: wide
           ? null
           : DecoratedBox(
-              decoration: const BoxDecoration(
-                color: Color(0xfffff6ed),
-                border: Border(top: BorderSide(color: Color(0xffdbc4b3))),
+              decoration: BoxDecoration(
+                color: categories
+                    ? const Color(0xfffff9ef)
+                    : const Color(0xfffff6ed),
+                border: Border(
+                  top: BorderSide(
+                    color: categories
+                        ? const Color(0xffbf8732)
+                        : const Color(0xffdbc4b3),
+                  ),
+                ),
               ),
               child: SafeArea(
                 top: false,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
+                  padding: EdgeInsets.symmetric(
                     horizontal: 6,
-                    vertical: 6,
+                    vertical: categories ? 2 : 6,
                   ),
                   child: Row(
                     children: [
@@ -144,24 +196,32 @@ class Shell extends StatelessWidget {
                                 onTap: () => select(i),
                                 child: Container(
                                   margin: EdgeInsets.symmetric(
-                                    horizontal: context.compact ? 1 : 6,
+                                    horizontal: context.compact
+                                        ? 1
+                                        : categories
+                                        ? 4
+                                        : 6,
                                   ),
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 4,
+                                  padding: EdgeInsets.symmetric(
+                                    vertical: categories ? 2 : 4,
                                   ),
                                   decoration: BoxDecoration(
                                     color: shell.currentIndex == i
                                         ? const Color(0xfff7dcd4)
                                         : null,
-                                    borderRadius: BorderRadius.circular(17),
+                                    borderRadius: BorderRadius.circular(
+                                      categories ? 12 : 17,
+                                    ),
                                   ),
                                   child: Column(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       IconTheme(
-                                        data: const IconThemeData(
-                                          color: Color(0xff430409),
-                                          size: 25,
+                                        data: IconThemeData(
+                                          color: categories
+                                              ? Colors.black
+                                              : const Color(0xff430409),
+                                          size: categories ? 24 : 25,
                                         ),
                                         child: i == 0 && shell.currentIndex == 0
                                             ? const Icon(Icons.home_rounded)
@@ -171,13 +231,22 @@ class Shell extends StatelessWidget {
                                         fit: BoxFit.scaleDown,
                                         child: Text(
                                           tabs[i],
-                                          style: const TextStyle(
-                                            fontSize: 12,
+                                          style: TextStyle(
+                                            fontSize: categories ? 11 : 12,
                                             fontVariations: [
-                                              FontVariation('wght', 480),
+                                              FontVariation(
+                                                'wght',
+                                                categories && i == 1
+                                                    ? 700
+                                                    : 480,
+                                              ),
                                             ],
-                                            height: 1.35,
-                                            color: Color(0xff34060a),
+                                            height: categories ? 1.3 : 1.35,
+                                            color: categories
+                                                ? (i == 1
+                                                      ? const Color(0xff70081a)
+                                                      : Colors.black)
+                                                : const Color(0xff34060a),
                                             letterSpacing: -.2,
                                           ),
                                         ),
@@ -289,7 +358,7 @@ GoRouter routes(Store store, String? initial) {
         '/verify',
         (st) => Verify(deletion: st.uri.queryParameters['delete'] == 'true'),
       ),
-      route('/welcome', (_) => const ProfileForm(welcome: true)),
+      route('/welcome', (_) => const WelcomeProfile()),
       route('/search', (_) => const Search()),
       route(
         '/product/:id',
@@ -342,7 +411,7 @@ GoRouter routes(Store store, String? initial) {
           (st) => owned(st, 'orders', (o) => OrderAction(o, kind)),
         ),
       route('/requests/:id', (st) => owned(st, 'requests', RequestView.new)),
-      route('/account/edit', (_) => const ProfileForm()),
+      route('/account/edit', (_) => const EditProfile()),
       route('/notifications', (_) => const Inbox()),
       route(
         '/help',

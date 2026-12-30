@@ -12,7 +12,7 @@ void main() {
     login(s);
     await t.pumpWidget(StoreApp(s, initial: '/addresses'));
     await t.pumpAndSettle();
-    await tapText(t, 'Add address');
+    await tapText(t, 'Add New Address');
     await tapText(t, 'Save address');
     expect(s.selected, isNull);
     const data = [
@@ -115,7 +115,11 @@ void main() {
     expect(s.sku(s.bag.keys.first).finish, 'Black');
     await t.pump(const Duration(seconds: 5));
     await t.pumpAndSettle();
-    await tapText(t, 'Remove');
+    final remove = find.byTooltip('Remove');
+    await t.ensureVisible(remove);
+    await t.pumpAndSettle();
+    await t.tap(remove);
+    await t.pumpAndSettle();
     expect(s.count, 0);
     await tapText(t, 'Undo');
     expect(s.count, 1);

@@ -182,4 +182,28 @@ void main() {
     expect(s.delete(), true);
     expect(s.signed, false);
   });
+  test(
+    'return window starts at delivery and closes exactly seven days later',
+    () {
+      var now = DateTime(2026, 12, 26, 15, 35);
+      final s = demo(clock: () => now);
+      login(s);
+      final order = s.rows('orders').first, line = order['lines'][0];
+      final delivery = now;
+      line['delivered'] = delivery.millisecondsSinceEpoch;
+      bool eligible() => s.eligible(order, line, 'return');
+      now = delivery.subtract(const Duration(milliseconds: 1));
+      expect(eligible(), isFalse);
+      now = delivery;
+      expect(eligible(), isTrue);
+      now = delivery
+          .add(const Duration(days: 7))
+          .subtract(const Duration(milliseconds: 1));
+      expect(eligible(), isTrue);
+      now = now.add(const Duration(milliseconds: 1));
+      expect(eligible(), isFalse);
+      expect(s.request(order['id'], line['id'], 'return', 1, 'Other'), isNull);
+      expect(s.eligible(order, line, 'review'), isTrue);
+    },
+  );
 }

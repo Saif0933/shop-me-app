@@ -1,76 +1,46 @@
+import 'dart:async';
+import '../shared/service_ui.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:intl/intl.dart';
+import '../shared/brand_header.dart';
+import '../shared/order_ui.dart';
 import '../shared/ui.dart';
 
-class Orders extends StatefulWidget {
-  const Orders({super.key});
-  @override
-  State<Orders> createState() => _OrdersState();
-}
-
-class _OrdersState extends State<Orders> {
-  String filter = 'Active';
-  int limit = 8;
-  @override
-  Widget build(BuildContext context) {
-    final s = context.shop;
-    final items = s
-        .rows('orders')
-        .where(
-          (o) =>
-              ['Delivered', 'Cancelled'].contains(o['status']) ==
-              (filter == 'Past'),
-        );
-    return Frame(
-      'Orders',
-      page([
-        if (s.pending != null)
-          nav(
-            context,
-            'Check pending payment',
-            "/checkout/status/${s.pending!['id']}",
-          ),
-        if (s.failed != null)
-          nav(context, 'Payment failed', "/checkout/failed/${s.failed!['id']}"),
-        choices(
-          ['Active', 'Past'],
-          filter,
-          (v) => setState(() {
-            filter = v;
-            limit = 8;
-          }),
-        ),
-        gap,
-        if (items.isEmpty) Text('No ${filter.toLowerCase()} orders.'),
-        for (final o in items.take(limit))
-          panel([
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Photo(
-                o['lines'][0]['image'],
-                o['lines'][0]['name'],
-                size: 48,
-              ),
-              title: Text(o['id']),
-              subtitle: Text(day(o['time'])),
-              onTap: () => context.push("/orders/${o['id']}"),
-            ),
-            pair(o['status'], money(o['bill']['Total']), bold: true),
-            nav(context, 'View order', "/orders/${o['id']}"),
-          ]),
-        if (items.length > limit)
-          secondary('More orders', () => setState(() => limit += 8)),
-      ]),
-    );
-  }
-}
+part 'orders_screen.dart';
+part 'delivered_order.dart';
+part 'order_review.dart';
+part 'return_order.dart';
 
 const steps = Store.stages;
+
+Future<void> _reorder(BuildContext context, String sku) async {
+  final s = context.read;
+  final variant = s.sku(sku);
+  final accepted = await confirm(
+    context,
+    'Add ${s.owner(sku).name} (${variant.label}) for ${money(variant.price)}?',
+    'Add to bag',
+  );
+  if (!context.mounted || !accepted) return;
+  context.say(
+    s.add(s.sku(sku))
+        ? 'Added to bag'
+        : 'Unavailable. Check stock or pending payment.',
+  );
+}
 
 class OrderView extends StatelessWidget {
   final Json order;
   const OrderView(this.order, {super.key});
   @override
   Widget build(BuildContext context) {
+    return _ReturnWindow(order, (c) => _details(c));
+  }
+
+  Widget _details(BuildContext context) {
     final s = context.shop, o = order;
+    if (o['status'] == 'Delivered') return _DeliveredOrder(o);
     final path = "/orders/${o['id']}";
     final lines = List<Json>.from(o['lines']);
     return Frame(
@@ -102,29 +72,23 @@ class OrderView extends StatelessWidget {
                 'Final sale · Not eligible for return',
                 style: caption,
               ),
-            link("Reorder at ${money(s.sku(l['id']).price)}", () async {
-              if (!await confirm(
-                    context,
-                    'Add one at the current price?',
-                    'Add to bag',
-                  ) ||
-                  !context.mounted) {
-                return;
-              }
-              context.say(
-                s.add(s.sku(l['id']))
-                    ? 'Added to bag'
-                    : 'Unavailable. Check stock or pending payment.',
-              );
-            }),
+            link(
+              "Reorder at ${money(s.sku(l['id']).price)}",
+              () => _reorder(context, l['id']),
+            ),
           ]),
         for (final entry in {
           'cancel': 'Cancel items',
           'return': 'Return or exchange',
-          'review': 'Write a review',
         }.entries)
           if (lines.any((l) => s.eligible(o, l, entry.key)))
             nav(context, entry.value, '$path/${entry.key}'),
+        if (lines.any((l) => s.eligible(o, l, 'review')))
+          ListTile(
+            title: const Text('Write a review'),
+            leading: const Icon(CupertinoIcons.star),
+            onTap: () => showOrderReview(context, o),
+          ),
         for (final r in s.rows('requests').where((r) => r['order'] == o['id']))
           nav(context, "${r['kind']} · ${r['id']}", "/requests/${r['id']}"),
         panel([
@@ -200,43 +164,35 @@ class OrderAction extends StatefulWidget {
 }
 
 class _OrderActionState extends State<OrderAction> {
-  String? item, reason, replacement;
-  int quantity = 1, stars = 0;
-  String comment = '', message = '';
+  String? item, reason;
+  int quantity = 1;
+  String message = '';
   bool sending = false;
   @override
   Widget build(BuildContext context) {
     final s = context.shop, o = widget.order, kind = widget.kind;
-    final review = kind == 'review', returning = kind == 'return';
+    if (kind == 'return') return _ReturnOrder(o);
+    // Legacy links still open the review form directly.
+    if (kind == 'review') {
+      return Scaffold(
+        backgroundColor: orderCream,
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 540),
+              child: _ReviewPanel(o, (submitted) {
+                if (submitted) context.say('Thank you. Review submitted.');
+                context.back();
+              }),
+            ),
+          ),
+        ),
+      );
+    }
     final lines = List<Json>.from(o['lines']);
     final l = lines.where((l) => l['id'] == item).firstOrNull;
-    final pickup = s.selected ?? o['address'];
-    final alternatives = l == null
-        ? <Sku>[]
-        : s
-              .owner(item!)
-              .variants
-              .where(
-                (v) =>
-                    v.size != s.sku(item!).size &&
-                    v.finish == s.sku(item!).finish &&
-                    v.stock >= quantity,
-              )
-              .toList();
     Future<void> submit() async {
       if (l == null || sending) return;
-      if (review) {
-        if (s.review(o, l, stars, comment)) {
-          context.back();
-          context.say('Thank you. Review submitted.');
-        } else {
-          setState(
-            () => message =
-                'Choose 1–5 stars and check eligibility or connection.',
-          );
-        }
-        return;
-      }
       if (reason == null) {
         setState(() => message = 'Choose a reason.');
         return;
@@ -249,15 +205,7 @@ class _OrderActionState extends State<OrderAction> {
       );
       sending = false;
       if (!yes || !context.mounted) return;
-      final ref = s.request(
-        o['id'],
-        item!,
-        kind,
-        quantity,
-        reason!,
-        replacement: replacement,
-        pickup: returning ? pickup : null,
-      );
+      final ref = s.request(o['id'], item!, kind, quantity, reason!);
       if (ref == null) {
         setState(
           () => message = 'Could not submit. Check eligibility and connection.',
@@ -268,11 +216,7 @@ class _OrderActionState extends State<OrderAction> {
     }
 
     return Frame(
-      review
-          ? 'Review'
-          : returning
-          ? 'Return or exchange'
-          : 'Cancellation',
+      'Cancellation',
       page([
         const Text('Choose an item', style: head),
         for (final line in lines)
@@ -285,91 +229,38 @@ class _OrderActionState extends State<OrderAction> {
             ),
             subtitle: Text(
               !s.eligible(o, line, kind)
-                  ? returning && !line['returnable']
-                        ? 'Final sale · Return restricted'
-                        : 'No eligible items remaining'
+                  ? 'No eligible items remaining'
                   : line['options'],
             ),
             onTap: () => setState(() {
               item = line['id'];
               quantity = 1;
-              replacement = null;
               message = '';
             }),
           ),
         if (l != null) ...[
-          if (review) ...[
-            const Text('Your rating', style: strong),
-            Wrap(
-              children: [
-                for (var i = 1; i <= 5; i++)
-                  action(
-                    '$i stars',
-                    i <= stars ? Icons.star : Icons.star_outline,
-                    () => setState(() => stars = i),
-                  ),
-              ],
-            ),
-            entry(
-              'Review (optional)',
-              (v) => comment = v,
-              lines: 3,
-              required: false,
-            ),
-          ] else ...[
-            const Text('Quantity', style: strong),
-            choices(
-              [for (int i = 1; i <= s.available(l); i++) '$i'],
-              '$quantity',
-              (v) => setState(() {
-                quantity = int.parse(v);
-                replacement = null;
-              }),
-            ),
-            const Text('Reason', style: strong),
-            choices(
-              ['Changed my mind', 'Wrong size', 'Other'],
-              reason,
-              (v) => setState(() => reason = v),
-            ),
-            if (returning) ...[
-              Text(
-                "Request by ${day((l['delivered'] ?? o['delivered']) + 604800000)}",
-              ),
-              if (alternatives.isNotEmpty) ...[
-                const Text(
-                  'Return or exchange for another size',
-                  style: strong,
-                ),
-                choices(
-                  ['Return', ...alternatives.map((v) => v.size)],
-                  replacement == null ? 'Return' : s.sku(replacement!).size,
-                  (v) => setState(
-                    () => replacement = alternatives
-                        .where((a) => a.size == v)
-                        .firstOrNull
-                        ?.id,
-                  ),
-                ),
-              ],
-              gap,
-              const Text('Pickup address', style: strong),
-              Text(addressText(pickup)),
-              nav(context, 'Change pickup address', '/addresses'),
-            ],
-            pair(
-              'Estimated refund',
-              money(
-                replacement != null || o['payment'] != 'Paid'
-                    ? 0
-                    : s.refund(o, l, quantity),
-              ),
-              bold: true,
-            ),
-          ],
+          const Text('Quantity', style: strong),
+          choices(
+            [for (int i = 1; i <= s.available(l); i++) '$i'],
+            '$quantity',
+            (v) => setState(() {
+              quantity = int.parse(v);
+            }),
+          ),
+          const Text('Reason', style: strong),
+          choices(
+            ['Changed my mind', 'Wrong size', 'Other'],
+            reason,
+            (v) => setState(() => reason = v),
+          ),
+          pair(
+            'Estimated refund',
+            money(o['payment'] != 'Paid' ? 0 : s.refund(o, l, quantity)),
+            bold: true,
+          ),
           if (message != '') note(message),
           gap,
-          primary(review ? 'Submit review' : 'Submit request', submit),
+          primary('Submit request', submit),
         ],
       ]),
     );

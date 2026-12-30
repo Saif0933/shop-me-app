@@ -12,6 +12,24 @@ String money(int paise) => NumberFormat.currency(
 ).format(paise / 100);
 String day(int ms) =>
     DateFormat('d MMM y').format(DateTime.fromMillisecondsSinceEpoch(ms));
+
+// The store quotes three to five working days. Count from the next weekday.
+String deliveryWindow(DateTime today) {
+  var date = DateTime(today.year, today.month, today.day);
+  late DateTime start;
+  for (var days = 0; days < 5;) {
+    date = DateTime(date.year, date.month, date.day + 1);
+    if (date.weekday > DateTime.friday) continue;
+    days++;
+    if (days == 3) start = date;
+  }
+  final format = DateFormat('d MMM', Config.locale);
+  final first = start.month == date.month
+      ? '${start.day}'
+      : format.format(start);
+  return '$first–${format.format(date)}';
+}
+
 String? normalize(String input) {
   final digits = input.replaceAll(RegExp(r'[\s()-]'), '');
   final match = RegExp(r'^(?:\+?91|0)?([6-9]\d{9})$').firstMatch(digits);
@@ -21,6 +39,7 @@ String? normalize(String input) {
 bool validPin(String value) => RegExp(r'^[1-9]\d{5}$').hasMatch(value);
 bool validEmail(String value) =>
     value.isEmpty || RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value);
+const returnPeriod = Duration(days: 7);
 const departments = ['Leather', 'Jewellery'];
 
 class Sku {
@@ -75,7 +94,7 @@ class Product {
   );
   bool get leather => department == departments.first;
   String get policy => returns
-      ? 'Return or exchange within 7 days of delivery, unused with tags.'
+      ? 'Return or exchange within ${returnPeriod.inDays} days of delivery, unused with tags.'
       : 'Final sale · No returns or exchanges on this item.';
   int get price => variants.map((v) => v.price).reduce((a, b) => a < b ? a : b);
   int get image => variants.first.image;
