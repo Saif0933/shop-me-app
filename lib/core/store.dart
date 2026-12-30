@@ -284,6 +284,7 @@ class Store extends ChangeNotifier {
       'gift': '',
       'accepted': false,
       'method': 'UPI',
+      'upiApp': 'Google Pay',
     });
   }
 
@@ -397,6 +398,7 @@ class Store extends ChangeNotifier {
       'id': key,
       'time': now,
       'method': method,
+      if (method == 'UPI') 'upiApp': user['upiApp'] ?? 'Google Pay',
       'lines': _snap(lines),
       'bill': bill.json,
       'address': selected,

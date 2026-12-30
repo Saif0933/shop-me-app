@@ -5,6 +5,7 @@ import '../shared/order_ui.dart';
 import '../shared/ui.dart';
 
 part 'checkout_review.dart';
+part 'payment.dart';
 
 class Payment extends StatefulWidget {
   const Payment({super.key});
@@ -29,52 +30,161 @@ class _PaymentState extends State<Payment> {
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final s = context.shop;
-    final method = s.user['method'] ?? 'UPI';
-    if (s.pending != null && !s.busy) return Outcome('status', s.pending!);
-    return Frame(
-      'Payment',
-      page([
-        const Text('Demo payment', style: title),
-        const Text(
-          'No funds will move. UPI, card and net banking use a simulated provider. Never enter banking details here.',
-        ),
+  Future<void> details() async {
+    final s = context.read;
+    final selection = await sheet<String>(context, 'Order summary', (c, _) {
+      final scale = (c.width / 426).clamp(.8, 1.1);
+      return [
+        for (final entry in s.lines.entries) ...[
+          OrderItemRow(
+            name: s.owner(entry.key).name,
+            options: s.sku(entry.key).label,
+            image: s.sku(entry.key).image,
+            qty: entry.value,
+            unitPrice: s.currentPrice(entry.key),
+            scale: scale,
+            photoSize: Size(76 * scale, 67 * scale),
+          ),
+          gap,
+        ],
+        PriceDetails(scale, checkout: true),
         space,
-        choices(['UPI', 'Cards', 'Net banking', 'COD'], method, (v) {
-          if (!s.busy) s.update({'method': v});
-        }, disabled: ifCodDisabled(s)),
+        Text('Demo payment', style: orderHeading(18)),
+        const Text('No funds will move. Never enter banking details here.'),
         if (!s.cod) const Text('COD unavailable above ₹5,000.', style: caption),
-        if (method != 'COD') ...[
-          space,
+        if (s.user['method'] != 'COD') ...[
+          gap,
           const Text('Simulate provider result', style: strong),
           choices(
             ['Success', 'Failure', 'Pending'],
             scenario,
-            (v) => setState(() => scenario = v),
+            (v) => Navigator.pop(c, v),
           ),
         ],
-        space,
-        billView(s.bill.json),
-        if (s.block != null || !s.quoted) ...[
-          note(s.block ?? 'Quote expired or changed. Review your order again.'),
-          secondary('Review order', () => context.replace('/checkout')),
-        ],
-        primary(
-          method == 'COD' ? 'Place COD order' : 'Pay ${money(s.bill.total)}',
-          !s.quoted || s.block != null || s.busy || method == 'COD' && !s.cod
-              ? null
-              : () async {
-                  final path = await s.submit(scenario);
-                  if (context.mounted && path != null) context.go(path);
-                },
-        ),
-      ]),
-    );
+      ];
+    });
+    if (mounted && selection != null) setState(() => scenario = selection);
   }
 
-  Set<String> ifCodDisabled(Store s) => s.cod ? {} : {'COD'};
+  Future<void> pay() async {
+    final path = await context.read.submit(scenario);
+    if (mounted && path != null) context.go(path);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.shop;
+    if (s.pending != null && !s.busy) return Outcome('status', s.pending!);
+    final method = s.user['method'] ?? 'UPI';
+    final blocked =
+        s.block ??
+        (s.quoted
+            ? null
+            : 'Quote expired or changed. Review your order again.');
+    final top = MediaQuery.paddingOf(context).top;
+    void review() => context.canPop() ? context.pop() : context.go('/checkout');
+    void cart() => context.go('/cart');
+    void choose(String value) {
+      if (s.busy) return;
+      if (value == 'COD' && !s.cod) {
+        context.say('COD unavailable above ₹5,000.');
+        return;
+      }
+      s.update({'method': value});
+    }
+
+    return Scaffold(
+      backgroundColor: _payCream,
+      body: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 540),
+            child: LayoutBuilder(
+              builder: (context, bounds) {
+                final scale = bounds.maxWidth / 426;
+                Widget gap(double n) => SizedBox(height: n * scale);
+                final footer = _PayFooter(
+                  scale,
+                  method == 'COD',
+                  blocked != null || s.busy || method == 'COD' && !s.cod
+                      ? null
+                      : pay,
+                );
+                final sticky = bounds.maxHeight > 450 && context.scale <= 1.4;
+                final body = SingleChildScrollView(
+                  padding: EdgeInsets.only(
+                    top: (21 * scale - top).clamp(0, 32),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _PaymentHeader(scale, review, cart),
+                      _Steps(scale, cart, onReview: review),
+                      gap(14),
+                      _PayBanner(scale, details),
+                      Container(
+                        alignment: Alignment.centerLeft,
+                        constraints: BoxConstraints(minHeight: 53 * scale),
+                        padding: EdgeInsets.fromLTRB(
+                          12.5 * scale,
+                          5 * scale,
+                          12.5 * scale,
+                          10 * scale,
+                        ),
+                        child: Text(
+                          'Choose payment method',
+                          style: _payTitle(23.2 * scale),
+                        ),
+                      ),
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 7.5 * scale),
+                        child: Column(
+                          children: [
+                            _UpiPanel(
+                              scale,
+                              method == 'UPI',
+                              () => choose('UPI'),
+                            ),
+                            gap(14.5),
+                            for (final option in _methods)
+                              _MethodRow(
+                                scale,
+                                option,
+                                method == option.id,
+                                () => choose(option.id),
+                              ),
+                          ],
+                        ),
+                      ),
+                      if (blocked != null)
+                        Padding(
+                          padding: pad,
+                          child: Column(
+                            children: [
+                              note(blocked),
+                              secondary('Review order', review),
+                            ],
+                          ),
+                        ),
+                      if (!sticky) footer,
+                    ],
+                  ),
+                );
+                if (!sticky) return body;
+                return Column(
+                  children: [
+                    Expanded(child: body),
+                    footer,
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class Outcome extends StatelessWidget {

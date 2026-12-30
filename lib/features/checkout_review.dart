@@ -122,42 +122,50 @@ class Checkout extends StatelessWidget {
 class _Steps extends StatelessWidget {
   final double scale;
   final VoidCallback onCart;
-  const _Steps(this.scale, this.onCart);
+  final VoidCallback? onReview;
+  const _Steps(this.scale, this.onCart, {this.onReview});
 
   @override
   Widget build(BuildContext context) {
     const gold = Color(0xffce9c65);
+    final payment = onReview != null;
+    final color = payment ? _payWine : orderWine;
     Widget step(int index, String label) {
-      final pending = index == 3;
+      final pending = index == 3 && !payment;
+      final complete = index == 1 || payment && index == 2;
       return SizedBox(
         width: 100 * scale,
         child: Column(
           children: [
             Container(
-              width: 26 * scale,
-              height: 26 * scale,
+              width: (payment ? 27 : 26) * scale,
+              height: (payment ? 27 : 26) * scale,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: pending ? orderCream : orderWine,
+                color: pending ? orderCream : color,
                 border: pending
                     ? Border.all(color: gold, width: 1.25 * scale)
                     : null,
               ),
-              child: index == 1
+              child: complete
                   ? Icon(
                       Icons.check_rounded,
-                      size: 17 * scale,
+                      size: (payment ? 20 : 17) * scale,
                       color: orderCream,
                     )
                   : FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
                         '$index',
-                        style: orderHeading(
-                          16 * scale,
-                          color: pending ? const Color(0xffa17c59) : orderCream,
-                        ),
+                        style: payment
+                            ? orderDetail(16 * scale, orderCream)
+                            : orderHeading(
+                                16 * scale,
+                                color: pending
+                                    ? const Color(0xffa17c59)
+                                    : orderCream,
+                              ),
                       ),
                     ),
             ),
@@ -166,10 +174,12 @@ class _Steps extends StatelessWidget {
               fit: BoxFit.scaleDown,
               child: Text(
                 label,
-                style: orderHeading(
-                  15.5 * scale,
-                  color: pending ? const Color(0xff866956) : orderWine,
-                ),
+                style: payment && complete
+                    ? orderDetail(13.5 * scale, Colors.black)
+                    : orderHeading(
+                        (payment ? 14.5 : 15.5) * scale,
+                        color: pending ? const Color(0xff866956) : color,
+                      ),
               ),
             ),
           ],
@@ -178,20 +188,24 @@ class _Steps extends StatelessWidget {
     }
 
     Widget connector() => Expanded(
-      child: Divider(height: 1.5 * scale, thickness: 1.5 * scale, color: gold),
+      child: Divider(
+        height: 1.5 * scale,
+        thickness: 1.5 * scale,
+        color: payment ? color : gold,
+      ),
     );
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 17.5 * scale),
+      padding: EdgeInsets.symmetric(horizontal: (payment ? 32 : 17.5) * scale),
       child: Stack(
         children: [
           Positioned(
             top: 13 * scale,
-            left: 67 * scale,
-            right: 67 * scale,
+            left: (payment ? 65.5 : 67) * scale,
+            right: (payment ? 65.5 : 67) * scale,
             child: Row(
               children: [
                 connector(),
-                SizedBox(width: 36 * scale),
+                SizedBox(width: (payment ? 32 : 36) * scale),
                 connector(),
               ],
             ),
@@ -200,8 +214,11 @@ class _Steps extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               InkWell(onTap: onCart, child: step(1, 'Cart')),
-              Semantics(selected: true, child: step(2, 'Review')),
-              step(3, 'Payment'),
+              if (payment)
+                InkWell(onTap: onReview, child: step(2, 'Review'))
+              else
+                Semantics(selected: true, child: step(2, 'Review')),
+              Semantics(selected: payment, child: step(3, 'Payment')),
             ],
           ),
         ],

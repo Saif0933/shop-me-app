@@ -624,6 +624,98 @@ void main() {
     expect(find.text('Edited recipient'), findsOneWidget);
   });
 
+  testWidgets('payment layout, details, payment methods and UPI app', (
+    t,
+  ) async {
+    setup(t, 426);
+    t.view.physicalSize = const Size(426, 924);
+    final s = demo(gateway: _FreeDelivery());
+    login(s);
+    address(s, '700001');
+    s.add(item(s, 'mira'));
+    s.add(item(s, 'pearl'));
+    s.begin();
+    s.requote();
+    await t.pumpWidget(StoreApp(s, initial: '/checkout/payment'));
+    final context = t.element(find.byType(MaterialApp));
+    await t.runAsync(() async {
+      for (final name in [
+        'banner.jpg',
+        'upi.png',
+        'google.png',
+        'phonepe.png',
+        'paytm.png',
+        'visa.png',
+        'mastercard.png',
+        'rupay.png',
+      ]) {
+        await precacheImage(AssetImage('assets/images/payment-$name'), context);
+      }
+    });
+    await t.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/payment.png'),
+    );
+    expect(find.text('Pay ₹5,398'), findsOneWidget);
+    expect(find.text('Cash on Delivery').hitTestable(), findsOneWidget);
+    Future<void> tap(String label) async {
+      await t.tap(find.text(label));
+      await t.pumpAndSettle();
+    }
+
+    await tap('View details');
+    expect(find.text('Mira Shoulder Bag'), findsOneWidget);
+    expect(find.text('Pearl Drop Earrings'), findsOneWidget);
+    expect(find.text('FREE'), findsOneWidget);
+    await t.tap(find.byType(CloseButton));
+    await t.pumpAndSettle();
+    await tap('Cash on Delivery');
+    expect(s.user['method'], 'UPI');
+    expect(find.text('COD unavailable above ₹5,000.'), findsOneWidget);
+    await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
+    for (final (label, value) in [
+      ('Credit / Debit Card', 'Cards'),
+      ('Net Banking', 'Net banking'),
+      ('Wallets', 'Wallets'),
+      ('EMI', 'EMI'),
+      ('UPI', 'UPI'),
+    ]) {
+      await tap(label);
+      expect(s.user['method'], value);
+    }
+    for (final app in ['Paytm', 'Other UPI', 'Google Pay', 'PhonePe']) {
+      await tap(app);
+      expect(s.user['upiApp'], app);
+    }
+    await tap('Pay ₹5,398');
+    expect(find.text('Order confirmed'), findsWidgets);
+    expect(s.rows('orders').first['upiApp'], 'PhonePe');
+  });
+
+  testWidgets('payment expiry blocks payment and returns to review', (t) async {
+    setup(t, 390);
+    var now = DateTime(2026, 12, 26);
+    final s = demo(clock: () => now);
+    login(s);
+    address(s);
+    s.add(item(s, 'wallet'));
+    s.begin();
+    s.requote();
+    await t.pumpWidget(StoreApp(s, initial: '/checkout/payment'));
+    await t.pumpAndSettle();
+    now = now.add(const Duration(minutes: 5));
+    await t.pump(const Duration(seconds: 1));
+    final button = find.widgetWithText(FilledButton, 'Pay ₹1,548');
+    expect(t.widget<FilledButton>(button).onPressed, isNull);
+    await t.ensureVisible(find.text('Review order'));
+    await t.tap(find.text('Review order'));
+    await t.pumpAndSettle();
+    expect(find.text('Continue to Payment'), findsOneWidget);
+    expect(s.count, 1);
+  });
+
   testWidgets('checkout review with free delivery', (t) async {
     setup(t, 426);
     t.view.physicalSize = const Size(426, 923);

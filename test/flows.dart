@@ -13,7 +13,7 @@ Future<void> tapText(WidgetTester t, String label) async {
     await t.scrollUntilVisible(
       target,
       200,
-      scrollable: find.byType(Scrollable).first,
+      scrollable: find.byType(Scrollable).hitTestable().first,
       maxScrolls: 18,
     );
   }
@@ -84,6 +84,7 @@ void runFlows({bool device = false}) {
     address(s);
     await t.pumpAndSettle();
     await tapText(t, 'Continue to Payment');
+    await tapText(t, 'View details');
     await tapText(t, 'Pending');
     await tapText(t, 'Pay ₹1,548');
     expect(s.pending, isNotNull);
@@ -159,6 +160,7 @@ void runFlows({bool device = false}) {
     s.requote();
     await t.pumpWidget(StoreApp(s, initial: '/checkout/payment'));
     await t.pumpAndSettle();
+    await tapText(t, 'View details');
     await tapText(t, 'Failure');
     await tapText(t, 'Pay ₹1,548');
     expect(s.count, 1);
@@ -196,7 +198,7 @@ void runFlows({bool device = false}) {
     await t.pumpAndSettle();
     await tapText(t, 'Buy now');
     await tapText(t, 'Continue to Payment');
-    await tapText(t, 'COD');
+    await tapText(t, 'Cash on Delivery');
     await tapText(t, 'Place COD order');
     expect(find.text('Due on delivery'), findsOneWidget);
     expect(s.count, 2);
