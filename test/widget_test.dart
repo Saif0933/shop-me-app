@@ -473,7 +473,9 @@ void main() {
     await tap(find.text('Active'));
     expect(find.text('Clara Wallet'), findsNothing);
     await tap(find.text('View Details'));
-    expect(find.text('AU1028'), findsOneWidget);
+    expect(find.text('#AU1028'), findsOneWidget);
+    expect(find.text('31 Dec–4 Jan'), findsOneWidget);
+    expect(find.text('Cancel items'), findsNothing);
     await t.pageBack();
     await t.pumpAndSettle();
     await tap(find.text('Delivered').first);
@@ -624,6 +626,195 @@ void main() {
     expect(find.text('Edited recipient'), findsOneWidget);
   });
 
+  testWidgets(
+    'order confirmation shows purchased items, delivery and payment',
+    (t) async {
+      setup(t, 426);
+      t.view.physicalSize = const Size(426, 923);
+      final s = demo(
+        gateway: _FreeDelivery(),
+        clock: () => DateTime(2028, 12, 28),
+      );
+      login(s);
+      s.address({
+        'Recipient': 'Ananya Roy',
+        'Type': 'Home',
+        'House and street': '24 Strand Road',
+        'City': 'Kolkata',
+        'State': 'West Bengal',
+        'PIN': '700001',
+        'Mobile': '9876543210',
+      });
+      s.add(item(s, 'mira'));
+      s.add(item(s, 'pearl'));
+      s.begin();
+      s.requote();
+      final path = await s.submit('Success');
+      final id = s.rows('orders').first['id'];
+      expect(s.count, 0);
+      await t.pumpWidget(StoreApp(s, initial: path));
+      final context = t.element(find.byType(MaterialApp));
+      await t.runAsync(() async {
+        for (final asset in ['order-confirmed.jpg', 'arrivals.png']) {
+          await precacheImage(AssetImage('assets/images/$asset'), context);
+        }
+      });
+      await t.pumpAndSettle();
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/order_confirmed.png'),
+      );
+      expect(find.text('Order #$id'), findsOneWidget);
+      expect(find.textContaining('2 items'), findsOneWidget);
+      expect(find.text('₹5,398'), findsOneWidget);
+      expect(find.text('2–4 Jan'), findsOneWidget);
+      expect(find.text('Paid'), findsOneWidget);
+      expect(find.textContaining('9876543210'), findsNothing);
+      final messenger = t.binding.defaultBinaryMessenger;
+      String? copied;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') copied = call.arguments['text'];
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      await t.tap(find.byTooltip('Copy order ID'));
+      await t.pumpAndSettle();
+      expect(copied, id);
+      expect(find.text('Order ID copied'), findsOneWidget);
+      await t.pump(const Duration(seconds: 5));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Track order'));
+      await t.pumpAndSettle();
+      expect(find.text('Tracking'), findsOneWidget);
+      expect(find.textContaining('SH-$id-'), findsNWidgets(2));
+      await t.pageBack();
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Order support'));
+      await t.pumpAndSettle();
+      expect(find.text(id), findsOneWidget);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      await t.tap(find.text('Continue shopping'));
+      await t.pumpAndSettle();
+      expect(find.text('Home'), findsOneWidget);
+    },
+  );
+
+  testWidgets('active order details from View order', (t) async {
+    setup(t, 426);
+    t.view.physicalSize = const Size(426, 923);
+    final s = demo(
+      gateway: _FreeDelivery(),
+      clock: () => DateTime(2028, 12, 28),
+    );
+    login(s);
+    s.address({
+      'Recipient': 'Ananya Roy',
+      'Type': 'Home',
+      'House and street': '24 Strand Road',
+      'City': 'Kolkata',
+      'State': 'West Bengal',
+      'PIN': '700001',
+      'Mobile': '9876544821',
+    });
+    s.add(item(s, 'mira'));
+    s.add(item(s, 'pearl'));
+    s.begin();
+    s.requote();
+    final path = await s.submit('Success');
+    final order = s.rows('orders').first;
+    final id = order['id'];
+    await t.pumpWidget(StoreApp(s, initial: path));
+    final context = t.element(find.byType(MaterialApp));
+    await t.runAsync(() async {
+      for (final asset in ['order-progress.jpg', 'arrivals.png']) {
+        await precacheImage(AssetImage('assets/images/$asset'), context);
+      }
+    });
+    await t.pumpAndSettle();
+    Future<void> tap(Finder f) async {
+      await t.ensureVisible(f);
+      await t.pumpAndSettle();
+      await t.tap(f);
+      await t.pumpAndSettle();
+    }
+
+    await tap(find.text('View order'));
+    expect(find.text('Order Details'), findsOneWidget);
+    expect(find.text('#$id'), findsOneWidget);
+    expect(find.text('2–4 Jan'), findsOneWidget);
+    expect(find.text('₹5,398'), findsNWidgets(2));
+    expect(find.text('Total paid'), findsOneWidget);
+    expect(find.textContaining('9876544821'), findsNothing);
+    expect(find.text('+91 •••••• 4821'), findsOneWidget);
+    expect(find.text('Return or exchange'), findsNothing);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/order_details.png'),
+    );
+    await tap(find.text('Track order'));
+    expect(find.textContaining('SH-$id-'), findsNWidgets(2));
+    await tap(find.text('Advance demo shipment').first);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect(find.text('Packed'), findsNWidgets(2));
+    await tap(find.text('Cancel items'));
+    expect(find.text('Cancellation'), findsOneWidget);
+    expect(find.text('No eligible items remaining'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await tap(find.text('Get help'));
+    expect(find.text(id), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    for (int i = 0; i < 3; i++) {
+      s.advance(id, order['lines'][0]['id']);
+    }
+    await t.pumpAndSettle();
+    expect(find.text('Return or exchange'), findsOneWidget);
+    await tap(find.text('Write a review'));
+    expect(find.byType(BottomSheet), findsOneWidget);
+  });
+
+  testWidgets('order confirmation supports COD and large text', (t) async {
+    setup(t, 320, 2);
+    final s = demo();
+    login(s);
+    address(s);
+    s.add(item(s, 'wallet'));
+    s.begin();
+    s.update({'method': 'COD'});
+    s.requote();
+    final path = await s.submit('Success');
+    await t.pumpWidget(StoreApp(s, initial: path));
+    await t.pumpAndSettle();
+    expect(find.text('Due on delivery'), findsOneWidget);
+    expect(find.text('Paid'), findsNothing);
+    expect(find.text('₹1,548'), findsOneWidget);
+    await t.ensureVisible(find.text('View order'));
+    await t.tap(find.text('View order'));
+    await t.pumpAndSettle();
+    expect(find.text('Confirmed'), findsWidgets);
+    expect(find.text('Order total'), findsOneWidget);
+    expect(find.text('Total paid'), findsNothing);
+    expect(find.textContaining('Due on delivery'), findsOneWidget);
+    final o = s.rows('orders').first;
+    final line = o['lines'].first;
+    line['delay'] = 'Delivery delayed';
+    s.changed();
+    await t.pumpAndSettle();
+    expect(find.text('Delivery delayed'), findsOneWidget);
+    final ref = s.request(o['id'], line['id'], 'cancel', 1, 'Other');
+    expect(ref, isNotNull);
+    await t.pumpAndSettle();
+    expect(find.text('Cancelled'), findsOneWidget);
+    expect(find.text('Cancel items'), findsNothing);
+    expect(find.textContaining('Due on delivery'), findsNothing);
+    expect(find.textContaining(ref!), findsOneWidget);
+  });
+
   testWidgets('payment layout, details, payment methods and UPI app', (
     t,
   ) async {
@@ -749,6 +940,17 @@ void main() {
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/checkout_review.png'),
     );
+    expect(find.text('Secure checkout'), findsOneWidget);
+    for (final label in [
+      'Gift message (optional)',
+      'Shipping policy',
+      'Cancellations',
+      'Returns',
+      'Return or exchange within',
+      'No returns or exchanges',
+    ]) {
+      expect(find.textContaining(label), findsNothing);
+    }
     expect(find.text('+91 •••••• 4821'), findsOneWidget);
     expect(find.textContaining('9876544821'), findsNothing);
     expect(find.textContaining('2–4 Jan'), findsOneWidget);

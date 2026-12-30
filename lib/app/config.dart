@@ -5,5 +5,4 @@ class Config {
     defaultValue: 'demo',
   );
   static const demo = environment == 'demo';
-  static const gift = true;
 }

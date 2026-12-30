@@ -1,14 +1,18 @@
 part of 'orders.dart';
 
-class _DeliveredOrder extends StatelessWidget {
+class OrderView extends StatelessWidget {
   final Json order;
-  const _DeliveredOrder(this.order);
+  const OrderView(this.order, {super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => _ReturnWindow(order, _details);
+
+  Widget _details(BuildContext context) {
     final s = context.shop;
     final lines = List<Json>.from(order['lines']);
     final id = order['id'];
+    final delivered = order['status'] == 'Delivered';
+    final split = lines.any((l) => s.lineStatus(order, l) != order['status']);
     final count = lines.fold<int>(0, (sum, item) => sum + (item['qty'] as int));
     final requests = s.rows('requests').where((r) => r['order'] == id);
     final top = MediaQuery.paddingOf(context).top;
@@ -21,6 +25,9 @@ class _DeliveredOrder extends StatelessWidget {
     );
     bool eligible(String kind) =>
         lines.any((line) => s.eligible(order, line, kind));
+    final cancel = eligible('cancel');
+    final returns = eligible('return');
+    final review = eligible('review');
 
     return Scaffold(
       backgroundColor: orderCream,
@@ -106,7 +113,10 @@ class _DeliveredOrder extends StatelessWidget {
                     ),
                   ),
                   gap(13),
-                  inset(_DeliveryBanner(order, scale), 12),
+                  if (delivered)
+                    inset(_DeliveryBanner(order, scale), 12)
+                  else
+                    inset(_OrderProgress(order, scale), 12),
                   gap(19),
                   inset(
                     Wrap(
@@ -134,18 +144,20 @@ class _DeliveredOrder extends StatelessWidget {
                           thickness: .6,
                         ),
                       ),
-                    inset(_PurchasedItem(order, line, scale)),
+                    inset(_PurchasedItem(order, line, scale, showStage: split)),
                   ],
-                  gap(16),
-                  inset(
-                    _DeliveryActions(
-                      scale,
-                      order,
-                      review: eligible('review'),
-                      returns: eligible('return'),
+                  if (returns || review) ...[
+                    gap(16),
+                    inset(
+                      _DeliveryActions(
+                        scale,
+                        order,
+                        review: review,
+                        returns: returns,
+                      ),
+                      12,
                     ),
-                    12,
-                  ),
+                  ],
                   for (final request in requests)
                     inset(
                       nav(
@@ -159,6 +171,31 @@ class _DeliveredOrder extends StatelessWidget {
                   inset(_Receipt(order, scale), 12),
                   gap(19),
                   inset(_Destination(order, scale)),
+                  if (cancel) ...[
+                    gap(18),
+                    inset(
+                      OutlinedButton.icon(
+                        onPressed: () => context.push('/orders/$id/cancel'),
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: orderTan),
+                          foregroundColor: _wine,
+                          minimumSize: const Size(0, 48),
+                        ),
+                        icon: Icon(
+                          CupertinoIcons.xmark_circle,
+                          size: 20 * scale,
+                        ),
+                        label: Text(
+                          'Cancel items',
+                          style: orderHeading(
+                            16 * scale,
+                            color: _wine,
+                            weight: 600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                   gap(13),
                   inset(
                     const Divider(color: orderTan, thickness: .6, height: 1),
@@ -281,7 +318,13 @@ class _DeliveryBanner extends StatelessWidget {
 class _PurchasedItem extends StatelessWidget {
   final Json order, line;
   final double scale;
-  const _PurchasedItem(this.order, this.line, this.scale);
+  final bool showStage;
+  const _PurchasedItem(
+    this.order,
+    this.line,
+    this.scale, {
+    required this.showStage,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -314,9 +357,10 @@ class _PurchasedItem extends StatelessWidget {
           style: orderDetail(13 * scale),
         ),
         if (stacked) price,
-        if (status != 'Delivered')
-          Text(status, style: orderDetail(13 * scale, _wine))
-        else if (!line['returnable'])
+        if (showStage &&
+            (status != 'Delivered' || order['status'] != 'Delivered'))
+          Text(status, style: orderDetail(13 * scale, _wine)),
+        if (!line['returnable'] && status != 'Cancelled')
           Text(
             'Final sale · Not eligible for return',
             style: orderDetail(12 * scale),
@@ -459,6 +503,9 @@ class _Receipt extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Json bill = order['bill'];
+    final paid = order['payment'] == 'Paid';
+    final cancelled = order['status'] == 'Cancelled';
+    final payment = cancelled && !paid ? 'Cancelled' : order['payment'];
     Widget row(String label, String amount, {bool total = false}) => Wrap(
       alignment: WrapAlignment.spaceBetween,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -511,12 +558,17 @@ class _Receipt extends StatelessWidget {
                   horizontal: 10 * scale,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xffe6ecd9),
+                  color: paid
+                      ? const Color(0xffe6ecd9)
+                      : const Color(0xfff7dfce),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
-                  "${order['payment']}  ·  ${order['method']}",
-                  style: orderDetail(12 * scale, const Color(0xff30591e)),
+                  "$payment  ·  ${order['method']}",
+                  style: orderDetail(
+                    12 * scale,
+                    paid ? const Color(0xff30591e) : orderWine,
+                  ),
                 ),
               ),
             ],
@@ -534,7 +586,11 @@ class _Receipt extends StatelessWidget {
               ),
             ],
           Divider(height: 18 * scale, color: orderTan, thickness: .6),
-          row('Total paid', money(bill['Total']), total: true),
+          row(
+            paid ? 'Total paid' : 'Order total',
+            money(bill['Total']),
+            total: true,
+          ),
           Text('GST included in item prices', style: orderDetail(12 * scale)),
         ],
       ),

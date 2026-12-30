@@ -25,9 +25,8 @@ class Checkout extends StatelessWidget {
                 return SingleChildScrollView(
                   padding: EdgeInsets.only(
                     top: (23 * scale - top).clamp(0, 32),
+                    bottom: 15 * scale,
                   ),
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -71,42 +70,6 @@ class Checkout extends StatelessWidget {
                       if (s.notice != null)
                         Padding(padding: pad, child: note(s.notice!)),
                       _ReviewCard(scale),
-                      SizedBox(height: 15 * scale),
-                      Padding(
-                        padding: pad,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (Config.gift)
-                              entry(
-                                'Gift message (optional)',
-                                (v) => s.update({'gift': v}),
-                                initial: s.user['gift'],
-                                required: false,
-                                lines: 2,
-                              ),
-                            for (final id in s.lines.keys)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 8),
-                                child: Text(
-                                  '${s.owner(id).name} · ${s.owner(id).policy}',
-                                  style: caption,
-                                ),
-                              ),
-                            nav(
-                              context,
-                              'Shipping policy',
-                              '/policies/shipping',
-                            ),
-                            nav(
-                              context,
-                              'Cancellations',
-                              '/policies/cancellation',
-                            ),
-                            nav(context, 'Returns', '/policies/returns'),
-                          ],
-                        ),
-                      ),
                     ],
                   ),
                 );

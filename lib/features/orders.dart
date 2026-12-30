@@ -8,7 +8,8 @@ import '../shared/order_ui.dart';
 import '../shared/ui.dart';
 
 part 'orders_screen.dart';
-part 'delivered_order.dart';
+part 'order_details.dart';
+part 'order_progress.dart';
 part 'order_review.dart';
 part 'return_order.dart';
 
@@ -28,80 +29,6 @@ Future<void> _reorder(BuildContext context, String sku) async {
         ? 'Added to bag'
         : 'Unavailable. Check stock or pending payment.',
   );
-}
-
-class OrderView extends StatelessWidget {
-  final Json order;
-  const OrderView(this.order, {super.key});
-  @override
-  Widget build(BuildContext context) {
-    return _ReturnWindow(order, (c) => _details(c));
-  }
-
-  Widget _details(BuildContext context) {
-    final s = context.shop, o = order;
-    if (o['status'] == 'Delivered') return _DeliveredOrder(o);
-    final path = "/orders/${o['id']}";
-    final lines = List<Json>.from(o['lines']);
-    return Frame(
-      o['id'],
-      page([
-        Text(o['status'], style: title),
-        Text(day(o['time'])),
-        nav(
-          context,
-          'Track order',
-          '$path/track',
-          Icons.local_shipping_outlined,
-        ),
-        for (final l in lines)
-          panel([
-            Row(
-              children: [
-                Photo(l['image'], l['name'], size: 64),
-                gap,
-                Expanded(child: Text(l['name'], style: strong)),
-              ],
-            ),
-            pair("${l['options']} × ${l['qty']}", money(l['price'] * l['qty'])),
-            Text(
-              "${s.lineStatus(o, l)}${l['used'] > 0 ? ' · ${l['used']} in requests' : ''}",
-            ),
-            if (!l['returnable'])
-              const Text(
-                'Final sale · Not eligible for return',
-                style: caption,
-              ),
-            link(
-              "Reorder at ${money(s.sku(l['id']).price)}",
-              () => _reorder(context, l['id']),
-            ),
-          ]),
-        for (final entry in {
-          'cancel': 'Cancel items',
-          'return': 'Return or exchange',
-        }.entries)
-          if (lines.any((l) => s.eligible(o, l, entry.key)))
-            nav(context, entry.value, '$path/${entry.key}'),
-        if (lines.any((l) => s.eligible(o, l, 'review')))
-          ListTile(
-            title: const Text('Write a review'),
-            leading: const Icon(CupertinoIcons.star),
-            onTap: () => showOrderReview(context, o),
-          ),
-        for (final r in s.rows('requests').where((r) => r['order'] == o['id']))
-          nav(context, "${r['kind']} · ${r['id']}", "/requests/${r['id']}"),
-        panel([
-          Text(addressText(o['address'])),
-          gap,
-          pair(o['method'], o['payment']),
-          if ((o['gift'] ?? '') != '') Text("Gift · ${o['gift']}"),
-        ]),
-        billView(o['bill']),
-        nav(context, 'Get help', "/help?order=${o['id']}"),
-      ]),
-    );
-  }
 }
 
 class Tracking extends StatelessWidget {

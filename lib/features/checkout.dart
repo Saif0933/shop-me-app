@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import '../shared/brand_header.dart';
 import '../shared/order_ui.dart';
 import '../shared/ui.dart';
 
 part 'checkout_review.dart';
+part 'order_confirmed.dart';
 part 'payment.dart';
 
 class Payment extends StatefulWidget {
@@ -193,29 +195,18 @@ class Outcome extends StatelessWidget {
   const Outcome(this.type, this.record, {super.key});
   @override
   Widget build(BuildContext context) {
+    if (type == 'success') return _OrderConfirmed(record);
     final s = context.shop, id = record['id'];
-    final success = type == 'success', failed = type == 'failed';
-    final label = success
-        ? 'Order confirmed'
-        : failed
-        ? 'Payment failed'
-        : 'Payment pending';
+    final failed = type == 'failed';
+    final label = failed ? 'Payment failed' : 'Payment pending';
     return Frame(
       label,
       page([
         space,
         Icon(
-          success
-              ? Icons.check_circle_outline
-              : failed
-              ? Icons.error_outline
-              : Icons.schedule,
+          failed ? Icons.error_outline : Icons.schedule,
           size: 64,
-          color: success
-              ? green
-              : failed
-              ? red
-              : brass,
+          color: failed ? red : brass,
         ),
         gap,
         Text(label, style: title, textAlign: TextAlign.center),
@@ -223,13 +214,7 @@ class Outcome extends StatelessWidget {
         pair('Reference', id),
         pair('Total', money(record['bill']['Total']), bold: true),
         gap,
-        if (success) ...[
-          Text(record['payment']),
-          const Text('Demo estimate · 3–5 working days'),
-          space,
-          primary('View order', () => context.go('/orders/$id')),
-          secondary('Continue shopping', () => context.go('/home')),
-        ] else if (failed) ...[
+        if (failed) ...[
           const Text(
             'The demo provider declined this attempt. Your items are still available.',
           ),
@@ -254,7 +239,7 @@ class Outcome extends StatelessWidget {
           secondary('Go to orders', () => context.go('/orders')),
         ],
       ]),
-      onBack: () => context.go(success ? '/home' : '/orders'),
+      onBack: () => context.go('/orders'),
     );
   }
 }
