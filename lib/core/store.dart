@@ -39,12 +39,21 @@ class Store extends ChangeNotifier {
   Json get guest => _data['guest'];
   String? get phone => _data['phone'];
   bool get signed => phone != null;
-  Map<String, String> get notices => {
+  Map<String, ({String path, Json? order})> get notices => {
     if (user['service'] != false)
       for (final o in rows('orders'))
-        "${o['id']} · ${o['status']}": "/orders/${o['id']}",
-    if (user['marketing'] == true) 'Demo offer · GIFT300': '/offers?bag=true',
+        "${o['id']} · ${o['status']}": (path: "/orders/${o['id']}", order: o),
+    if (user['marketing'] == true)
+      'Demo offer · GIFT300': (path: '/offers?bag=true', order: null),
   };
+
+  void markNoticesRead(Iterable<String> keys) {
+    final read = list('read').toSet();
+    final previous = read.length;
+    read.addAll(keys);
+    if (read.length != previous) update({'read': read.toList()});
+  }
+
   // Guest browsing is opt-in for this launch only.
   bool browsingAsGuest = false;
   Json get user => signed ? _data['accounts'][phone] : guest;

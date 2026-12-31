@@ -204,25 +204,46 @@ void main() {
       }
     });
     await t.pumpAndSettle();
-    expect(
-      t.getBottomLeft(find.text('Jewellery Sets')).dy,
-      lessThan(t.getTopLeft(find.text('Cart')).dy),
-    );
+    final search = find.byTooltip('Search');
+    final searchPosition = t.getCenter(search);
+    final sets = find.text('Jewellery Sets');
+    expect(sets.hitTestable(), findsNothing);
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/categories.png'),
     );
+    await t.drag(
+      find.byKey(const PageStorageKey('category-list')),
+      const Offset(0, -720),
+    );
+    await t.pumpAndSettle();
+    expect(sets.hitTestable(), findsOneWidget);
+    expect(t.getCenter(search), searchPosition);
+    final setsPosition = t.getCenter(sets);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/categories_jewellery.png'),
+    );
+    await t.tap(find.byTooltip('Wishlist'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Categories'));
+    await t.pumpAndSettle();
+    expect(t.getCenter(sets), setsPosition);
     for (final (target, heading) in [
       (find.text('Shop all').first, 'Leather'),
       (find.text('Shop all').last, 'Jewellery'),
       (find.text('Crossbody'), 'Crossbody bags'),
       (find.text('Jewellery Sets'), 'Jewellery sets'),
     ]) {
+      await t.ensureVisible(target);
+      await t.pumpAndSettle();
+      final position = t.getCenter(target);
       await t.tap(target);
       await t.pumpAndSettle();
       expect(find.text(heading), findsWidgets);
       await t.pageBack();
       await t.pumpAndSettle();
+      expect(t.getCenter(target), position);
     }
     await t.tap(find.byTooltip('Search'));
     await t.pumpAndSettle();
@@ -233,6 +254,28 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('My Cart'), findsOneWidget);
   });
+
+  testWidgets(
+    'category deep link keeps the selected tab and back opens the grid',
+    (t) async {
+      setup(t, 390);
+      final s = demo();
+      login(s);
+      await t.pumpWidget(
+        StoreApp(s, initial: '/categories/products?category=Rings'),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Twist Ring'), findsOneWidget);
+      await t.tap(find.byTooltip('Cart'));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Categories'));
+      await t.pumpAndSettle();
+      expect(find.text('Twist Ring'), findsOneWidget);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      expect(find.byKey(const PageStorageKey('category-list')), findsOneWidget);
+    },
+  );
 
   for (final (label, file) in [
     ('Write a review', 'order_review'),
@@ -1049,6 +1092,71 @@ void main() {
     expect(find.text('Pearl Drop Earrings'), findsOneWidget);
   });
 
+  testWidgets('notifications show orders, offers and read status', (t) async {
+    setup(t, 390);
+    final s = demo();
+    login(s);
+    s.update({'marketing': true});
+    await t.pumpWidget(StoreApp(s, initial: '/account'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Inbox'));
+    final context = t.element(find.byType(MaterialApp));
+    await t.runAsync(() async {
+      for (final asset in ['catalog.png', 'account-satin.jpg']) {
+        await precacheImage(AssetImage('assets/images/$asset'), context);
+      }
+    });
+    await t.pumpAndSettle();
+    expect(find.text('3 unread updates'), findsOneWidget);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/notifications.png'),
+    );
+    await t.tap(find.text('Delivered').first);
+    await t.pumpAndSettle();
+    expect(find.text('Order Details'), findsOneWidget);
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect(find.text('2 unread updates'), findsOneWidget);
+    await t.tap(find.text('GIFT300'));
+    await t.pumpAndSettle();
+    expect(find.text('Offers'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect(find.text('1 unread update'), findsOneWidget);
+    await t.tap(find.text('Mark all as read'));
+    await t.pumpAndSettle();
+    expect(s.list('read'), containsAll(s.notices.keys));
+    expect(find.text('You’re all caught up'), findsOneWidget);
+    await t.tap(find.text('Notification settings'));
+    await t.pumpAndSettle();
+    expect(find.text('Service updates'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Back'));
+    await t.pumpAndSettle();
+    expect(find.text('My Account'), findsOneWidget);
+  });
+
+  testWidgets(
+    'notification settings remain accessible with large text and no updates',
+    (t) async {
+      setup(t, 320, 2);
+      final s = demo();
+      login(s);
+      s.update({'service': false});
+      await t.pumpWidget(StoreApp(s, initial: '/notifications'));
+      await t.pumpAndSettle();
+      expect(find.text('No notifications yet'), findsOneWidget);
+      expect(find.text('Mark all as read'), findsNothing);
+      await t.ensureVisible(find.text('Notification settings'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Notification settings'));
+      await t.pumpAndSettle();
+      expect(find.text('Settings'), findsOneWidget);
+    },
+  );
+
   testWidgets('account layout and profile shortcuts', (t) async {
     setup(t, 426);
     t.view.physicalSize = const Size(426, 923);
@@ -1450,7 +1558,160 @@ void main() {
       );
     });
   }
-  testWidgets('home banner loops, pauses, swipes and opens its collection', (
+  for (final (index, id) in ['new', 'best', 'recent'].indexed) {
+    testWidgets('collection screen $id from Home', (t) async {
+      setup(t, 390);
+      final s = demo();
+      login(s);
+      for (final product in ['belt', 'necklace', 'ring', 'mira']) {
+        s.viewProduct(product);
+      }
+      s.save('ring');
+      await t.pumpWidget(StoreApp(s, initial: '/home'));
+      await t.pumpAndSettle();
+      final target = find.text('View all').at(index + 1);
+      await t.ensureVisible(target);
+      await t.pumpAndSettle();
+      await t.tap(target);
+      await t.pumpAndSettle();
+      final context = t.element(find.byType(MaterialApp));
+      await t.runAsync(() async {
+        for (final asset in [
+          'catalog.png',
+          'arrivals.png',
+          'payment-banner.jpg',
+          'category-jewellery.jpg',
+          if (id == 'new') 'category-sets.jpg',
+        ]) {
+          await precacheImage(AssetImage('assets/images/$asset'), context);
+        }
+      });
+      await t.pumpAndSettle();
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/collection_$id.png'),
+      );
+      Future<void> tap(Finder finder) async {
+        await t.tap(finder);
+        await t.pumpAndSettle();
+      }
+
+      if (id == 'new') {
+        expect(find.text('New\nArrivals'), findsOneWidget);
+        expect(find.text('10 items'), findsOneWidget);
+        expect(find.text('#1'), findsNothing);
+        await tap(find.byTooltip('Save to wishlist').first);
+        expect(s.list('saved'), contains('mira'));
+        await tap(find.byTooltip('Add Pearl Drop Earrings'));
+        expect(s.count, 1);
+        await tap(find.text('Mira Shoulder Bag'));
+        expect(find.byType(Picker), findsOneWidget);
+        await tap(find.byTooltip('Back'));
+        await tap(find.text('Sort'));
+        await tap(find.text('Price high to low'));
+        expect(t.getTopLeft(find.text('Siena Handbag')).dx, lessThan(100));
+        await t.scrollUntilVisible(
+          find.text('Load more'),
+          300,
+          scrollable: find
+              .descendant(
+                of: find.byType(ListView),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await t.pumpAndSettle();
+        await tap(find.text('Load more'));
+        expect(find.text('Load more'), findsNothing);
+        expect(find.text('Orb Studs'), findsOneWidget);
+      } else if (id == 'best') {
+        expect(find.text('8 items'), findsOneWidget);
+        await tap(find.byTooltip('Save to wishlist').first);
+        expect(s.list('saved'), contains('wallet'));
+        await tap(find.byTooltip('Choose options for Alto Bifold Wallet'));
+        expect(find.text('Choose a colour to continue'), findsOneWidget);
+        await tap(find.byTooltip('Back'));
+        await tap(find.text('Sort'));
+        await tap(find.text('Price low to high'));
+        expect(t.getTopLeft(find.text('Pearl Drops')).dx, lessThan(100));
+        await tap(find.text('Filters'));
+        expect(find.byType(BottomSheet), findsOneWidget);
+        await tap(find.widgetWithText(FilterChip, 'Leather'));
+        await t.scrollUntilVisible(
+          find.text('Show results'),
+          240,
+          scrollable: find
+              .descendant(
+                of: find.byType(BottomSheet),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await t.pumpAndSettle();
+        await tap(find.text('Show results'));
+        expect(find.text('3 items'), findsOneWidget);
+        expect(find.text('Pearl Drops'), findsNothing);
+        expect(find.text('Alto Bifold Wallet'), findsOneWidget);
+      } else {
+        expect(find.text('4 items'), findsOneWidget);
+        await tap(find.byTooltip('Add Mira Shoulder Bag'));
+        expect(s.count, 1);
+        await tap(find.text('Twist Ring'));
+        await tap(find.byTooltip('Back'));
+        expect(s.list('recent').first, 'ring');
+        expect(t.getTopLeft(find.text('Twist Ring')).dx, lessThan(100));
+      }
+      await t.pageBack();
+      await t.pumpAndSettle();
+      expect(find.text('Shop by category'), findsOneWidget);
+    });
+  }
+
+  testWidgets('new arrivals filters on a narrow screen with large text', (
+    t,
+  ) async {
+    setup(t, 320, 2);
+    final s = demo();
+    login(s);
+    await t.pumpWidget(StoreApp(s, initial: '/collection/new'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Filters'));
+    await t.pumpAndSettle();
+    final sheet = find
+        .descendant(
+          of: find.byType(BottomSheet),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    for (final label in ['Jewellery', 'Show results']) {
+      final target = find.text(label);
+      await t.scrollUntilVisible(target, 240, scrollable: sheet);
+      await t.pumpAndSettle();
+      await t.tap(target);
+      await t.pumpAndSettle();
+    }
+    expect(find.text('5 items'), findsOneWidget);
+    expect(find.text('Mira Shoulder Bag'), findsNothing);
+    expect(find.text('Pearl Drop Earrings'), findsOneWidget);
+  });
+
+  testWidgets('collection screen empty history and large text', (t) async {
+    setup(t, 320, 2);
+    final s = demo();
+    login(s);
+    await t.pumpWidget(StoreApp(s, initial: '/collection/recent'));
+    await t.pumpAndSettle();
+    expect(find.text('No recently viewed items'), findsOneWidget);
+    s.viewProduct('key');
+    await t.pumpAndSettle();
+    expect(find.text('Sold out'), findsOneWidget);
+    expect(find.text('1 item'), findsOneWidget);
+    await t.tap(find.byTooltip('Search'));
+    await t.pumpAndSettle();
+    expect(find.text('Search the store'), findsOneWidget);
+  });
+
+  testWidgets('home banner auto-slides, loops and resumes after a swipe', (
     t,
   ) async {
     setup(t, 390);
@@ -1465,6 +1726,8 @@ void main() {
     });
     await t.pumpAndSettle();
     final banner = find.byKey(const Key('home-banner'));
+    expect(find.byTooltip('Pause banners'), findsNothing);
+    expect(find.byTooltip('Play banners'), findsNothing);
     Future<void> waitForSlide(String name) async {
       await t.pump(const Duration(seconds: 5));
       await t.pumpAndSettle();
@@ -1482,19 +1745,83 @@ void main() {
       matchesGoldenFile('goldens/home_best.png'),
     );
     await waitForSlide('The Luxe Edit');
-    await t.tap(find.byTooltip('Pause banners'));
-    await t.pumpAndSettle();
-    await waitForSlide('The Luxe Edit');
     await t.drag(banner, const Offset(310, 0));
     await t.pumpAndSettle();
-    await waitForSlide('Best sellers');
-    await t.tap(find.byTooltip('Play banners'));
-    await t.pumpAndSettle();
+    expect(find.bySemanticsLabel('Shop now · Best sellers'), findsOneWidget);
     await waitForSlide('The Luxe Edit');
     await t.tap(banner);
     await t.pumpAndSettle();
     expect(find.widgetWithText(AppBar, 'The Luxe Edit'), findsOneWidget);
   });
+
+  for (final (shortcut, title, file) in [
+    ('Bags', 'Handbags', 'handbags'),
+    ('Rings', 'Rings', 'rings'),
+    ('Backpacks', 'Backpacks', 'backpacks'),
+  ]) {
+    testWidgets('category results from Home for $shortcut', (t) async {
+      setup(t, 390);
+      final s = demo();
+      login(s);
+      await t.pumpWidget(StoreApp(s, initial: '/home'));
+      await t.pumpAndSettle();
+      final target = find.text(shortcut);
+      await t.ensureVisible(target);
+      await t.pumpAndSettle();
+      await t.tap(target);
+      await t.pumpAndSettle();
+      final context = t.element(find.byType(MaterialApp));
+      await t.runAsync(() async {
+        for (final asset in [
+          'arrivals.png',
+          'catalog.png',
+          'category-tiles.jpg',
+          'category-leather.jpg',
+          'category-jewellery.jpg',
+        ]) {
+          await precacheImage(AssetImage('assets/images/$asset'), context);
+        }
+      });
+      await t.pumpAndSettle();
+      expect(find.text(title), findsOneWidget);
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/category_$file.png'),
+      );
+      await t.tap(find.byTooltip('Save to wishlist').first);
+      await t.pumpAndSettle();
+      expect(s.list('saved'), hasLength(1));
+      if (shortcut == 'Bags') {
+        await t.tap(find.text('Choose options'));
+        await t.pumpAndSettle();
+        expect(find.text('Buy now'), findsOneWidget);
+        await t.pageBack();
+        await t.pumpAndSettle();
+        await t.tap(find.text('Sort'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('Price low to high'));
+        await t.pumpAndSettle();
+        expect(
+          t.getTopLeft(find.text('Siena Mini')).dy,
+          lessThan(t.getTopLeft(find.text('Siena Handbag')).dy),
+        );
+      } else if (shortcut == 'Backpacks') {
+        await t.tap(find.text('Add to bag'));
+        await t.pumpAndSettle();
+        expect(s.count, 1);
+      } else {
+        await t.tap(find.text('Earrings'));
+        await t.pumpAndSettle();
+        expect(find.text('Pearl Drops'), findsOneWidget);
+        await t.pageBack();
+        await t.pumpAndSettle();
+        expect(find.text('Twist Ring'), findsOneWidget);
+      }
+      await t.pageBack();
+      await t.pumpAndSettle();
+      expect(find.text('Shop by category'), findsOneWidget);
+    });
+  }
 
   testWidgets(
     'home category strip scrolls to more categories and preserves position',
@@ -1547,6 +1874,136 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(BottomSheet), findsOneWidget);
   });
+  testWidgets('wishlist layout, filters, sort and bag shortcut', (t) async {
+    setup(t, 426);
+    t.view.physicalSize = const Size(426, 923);
+    final s = demo();
+    login(s);
+    for (final id in ['pendant', 'wallet', 'hoops', 'satchel']) {
+      s.save(id);
+    }
+    s.add(item(s, 'mira'));
+    s.add(item(s, 'pearl'));
+    await t.pumpWidget(StoreApp(s, initial: '/wishlist'));
+    final app = find.byType(MaterialApp);
+    expect(t.widget<MaterialApp>(app).title, 'Aurelle');
+    final context = t.element(app);
+    await t.runAsync(
+      () =>
+          precacheImage(const AssetImage('assets/images/catalog.png'), context),
+    );
+    await t.pumpAndSettle();
+    await expectLater(app, matchesGoldenFile('goldens/wishlist.png'));
+    expect(find.text('(4 items)'), findsOneWidget);
+    Future<void> tap(Finder target) async {
+      await t.tap(target);
+      await t.pumpAndSettle();
+    }
+
+    await tap(find.text('Leather'));
+    expect(find.text('(2 items)'), findsOneWidget);
+    expect(find.text('Dew Pendant'), findsNothing);
+    await tap(find.text('Sort'));
+    await tap(find.text('Price low to high'));
+    expect(t.getTopLeft(find.text('Alto Bifold Wallet')).dx, lessThan(100));
+    await tap(find.text('Jewellery'));
+    expect(find.text('Siena Handbag'), findsNothing);
+    await tap(find.byTooltip('Remove from wishlist').first);
+    expect(s.list('saved'), isNot(contains('pendant')));
+    await tap(find.text('Undo'));
+    expect(s.list('saved'), contains('pendant'));
+    await tap(find.text('Luna Hoops'));
+    expect(find.text('Buy now'), findsOneWidget);
+    await tap(find.byTooltip('Back'));
+    expect(find.text('(2 items)'), findsOneWidget);
+    await tap(find.byTooltip('Shopping bag'));
+    expect(find.text('My Cart'), findsOneWidget);
+  });
+
+  testWidgets('wishlist empty filter and sold out item with large text', (
+    t,
+  ) async {
+    setup(t, 320, 2);
+    final s = demo()..browsingAsGuest = true;
+    s.save('key');
+    await t.pumpWidget(StoreApp(s, initial: '/wishlist'));
+    await t.pumpAndSettle();
+    expect(find.text('Sold out'), findsOneWidget);
+    await t.tap(find.text('Jewellery'));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Show all items'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Show all items'));
+    await t.pumpAndSettle();
+    expect(find.text('Sold out'), findsOneWidget);
+  });
+
+  testWidgets('wishlist empty layout links to categories', (t) async {
+    setup(t, 390);
+    final s = demo()..browsingAsGuest = true;
+    await t.pumpWidget(StoreApp(s, initial: '/wishlist'));
+    final app = find.byType(MaterialApp);
+    final context = t.element(app);
+    await t.runAsync(
+      () => precacheImage(const AssetImage('assets/images/edit.png'), context),
+    );
+    await t.pumpAndSettle();
+    await expectLater(app, matchesGoldenFile('goldens/wishlist_empty.png'));
+    await t.tap(find.text('Browse categories'));
+    await t.pumpAndSettle();
+    expect(find.text('Shop all'), findsNWidgets(2));
+  });
+
+  testWidgets('account settings layout and preferences', (t) async {
+    setup(t, 390);
+    final s = demo();
+    login(s, '9876544821');
+    s.update({
+      'name': 'Ananya Roy',
+      'queries': ['ring', 'bags'],
+    });
+    await t.pumpWidget(StoreApp(s, initial: '/settings'));
+    final app = find.byType(MaterialApp);
+    final context = t.element(app);
+    await t.runAsync(() async {
+      for (final asset in ['portrait', 'satin']) {
+        await precacheImage(
+          AssetImage('assets/images/account-$asset.jpg'),
+          context,
+        );
+      }
+    });
+    await t.pumpAndSettle();
+    await expectLater(app, matchesGoldenFile('goldens/account_settings.png'));
+    Future<void> tap(String label) async {
+      final finder = find.text(label);
+      await t.ensureVisible(finder);
+      await t.pumpAndSettle();
+      await t.tap(finder);
+      await t.pumpAndSettle();
+    }
+
+    await tap('Ananya Roy');
+    expect(find.text('Edit Profile'), findsOneWidget);
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    await tap('Service updates');
+    expect(s.notices, isEmpty);
+    await tap('Marketing offers');
+    expect(s.notices.keys.single, contains('GIFT300'));
+    await tap('Clear recent searches');
+    expect(s.list('queries'), isEmpty);
+    await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
+    await tap('Simulate offline');
+    expect(s.offline, isTrue);
+    await tap('Simulate offline');
+    expect(s.offline, isFalse);
+    await tap('Delete account');
+    expect(find.text('Request deletion OTP'), findsOneWidget);
+    expect(s.signed, isTrue);
+  });
+
   testWidgets('signed-in tabs, empty and missing views', (t) async {
     final s = demo();
     login(s);

@@ -12,7 +12,7 @@ import '../features/orders.dart';
 
 const tabs = ['Home', 'Categories', 'Wishlist', 'Cart', 'Account'];
 const icons = [
-  Icons.home_outlined,
+  CupertinoIcons.house,
   Icons.grid_view_outlined,
   CupertinoIcons.heart,
   CupertinoIcons.cart,
@@ -41,7 +41,7 @@ class _StoreAppState extends State<StoreApp> {
     widget.store,
     child: MaterialApp.router(
       debugShowCheckedModeBanner: false,
-      title: '${Config.brand} Demo',
+      title: Config.brand,
       theme: theme(),
       routerConfig: router,
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -82,75 +82,52 @@ class _StoreAppState extends State<StoreApp> {
 class Shell extends StatelessWidget {
   final StatefulNavigationShell shell;
   const Shell(this.shell, {super.key});
+
   @override
   Widget build(BuildContext context) {
-    final s = context.shop;
+    final count = context.shop.count;
     final wide = context.width >= 768;
-    final categories =
-        !wide && GoRouterState.of(context).uri.path == '/categories';
+    final current = shell.currentIndex;
+    void select(int i) => shell.goBranch(i, initialLocation: current == i);
+
     Widget icon(int i) {
-      final selected = shell.currentIndex == i;
-      if (categories && selected) {
-        return SizedBox.square(
-          dimension: 24,
-          child: Center(
-            child: SizedBox.square(
-              dimension: 19,
-              child: Wrap(
-                spacing: 2,
-                runSpacing: 2,
-                children: [
-                  for (int n = 0; n < 4; n++)
-                    Container(
-                      width: 8.5,
-                      height: 8.5,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(2.5),
-                        border: Border.all(
-                          width: 2.6,
-                          color: const Color(0xff70081a),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        );
-      }
-      if (categories && i == 0) return const Icon(CupertinoIcons.house);
-      if (i == 3 && !categories) {
-        return Badge.count(
-          count: s.count,
-          backgroundColor: const Color(0xff53060d),
-          isLabelVisible: s.count > 0,
-          child: Icon(selected ? CupertinoIcons.cart_fill : icons[i]),
-        );
-      }
-      if (i == 4 && selected) {
-        return const Icon(
-          CupertinoIcons.person_fill,
-          size: 27,
-          color: Color(0xff76000d),
-        );
-      }
-      return Icon(icons[i]);
+      const selectedIcons = [
+        CupertinoIcons.house_fill,
+        Icons.grid_view_rounded,
+        CupertinoIcons.heart_fill,
+        CupertinoIcons.cart_fill,
+        CupertinoIcons.person_fill,
+      ];
+      final glyph = Icon(i == current ? selectedIcons[i] : icons[i]);
+      if (i != 3 || count == 0) return glyph;
+      return Badge.count(
+        count: count,
+        backgroundColor: _navWine,
+        textColor: Colors.white,
+        offset: const Offset(5, -3),
+        child: glyph,
+      );
     }
 
-    void select(int i) =>
-        shell.goBranch(i, initialLocation: shell.currentIndex == i);
     return Scaffold(
       body: Row(
         children: [
           if (wide)
             SafeArea(
               child: NavigationRail(
+                backgroundColor: _navCream,
+                indicatorColor: _navRose,
+                selectedIconTheme: const IconThemeData(color: _navWine),
+                selectedLabelTextStyle: const TextStyle(
+                  color: _navWine,
+                  fontWeight: FontWeight.w600,
+                ),
                 scrollable: true,
                 labelType: NavigationRailLabelType.all,
-                selectedIndex: shell.currentIndex,
+                selectedIndex: current,
                 onDestinationSelected: select,
                 destinations: [
-                  for (int i = 0; i < 5; i++)
+                  for (int i = 0; i < tabs.length; i++)
                     NavigationRailDestination(
                       icon: icon(i),
                       label: Text(tabs[i]),
@@ -163,106 +140,116 @@ class Shell extends StatelessWidget {
       ),
       bottomNavigationBar: wide
           ? null
-          : DecoratedBox(
-              decoration: BoxDecoration(
-                color: categories
-                    ? const Color(0xfffff9ef)
-                    : const Color(0xfffff6ed),
-                border: Border(
-                  top: BorderSide(
-                    color: categories
-                        ? const Color(0xffbf8732)
-                        : const Color(0xffdbc4b3),
+          : Material(
+              color: _navCream,
+              child: DecoratedBox(
+                decoration: const BoxDecoration(
+                  boxShadow: [
+                    BoxShadow(
+                      color: Color(0x0c600510),
+                      offset: Offset(0, -3),
+                      blurRadius: 10,
+                    ),
+                  ],
+                  color: _navCream,
+                  border: Border(
+                    top: BorderSide(color: Color(0xffdfb895), width: .75),
                   ),
                 ),
-              ),
-              child: SafeArea(
-                top: false,
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: categories ? 2 : 6,
-                  ),
-                  child: Row(
-                    children: [
-                      for (int i = 0; i < tabs.length; i++)
-                        Expanded(
-                          child: Semantics(
-                            selected: shell.currentIndex == i,
-                            button: true,
-                            child: Tooltip(
-                              message: tabs[i],
-                              child: InkWell(
-                                onTap: () => select(i),
-                                child: Container(
-                                  margin: EdgeInsets.symmetric(
-                                    horizontal: context.compact
-                                        ? 1
-                                        : categories
-                                        ? 4
-                                        : 6,
-                                  ),
-                                  padding: EdgeInsets.symmetric(
-                                    vertical: categories ? 2 : 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: shell.currentIndex == i
-                                        ? const Color(0xfff7dcd4)
-                                        : null,
-                                    borderRadius: BorderRadius.circular(
-                                      categories ? 12 : 17,
-                                    ),
-                                  ),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      IconTheme(
-                                        data: IconThemeData(
-                                          color: categories
-                                              ? Colors.black
-                                              : const Color(0xff430409),
-                                          size: categories ? 24 : 25,
-                                        ),
-                                        child: i == 0 && shell.currentIndex == 0
-                                            ? const Icon(Icons.home_rounded)
-                                            : icon(i),
-                                      ),
-                                      FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        child: Text(
-                                          tabs[i],
-                                          style: TextStyle(
-                                            fontSize: categories ? 11 : 12,
-                                            fontVariations: [
-                                              FontVariation(
-                                                'wght',
-                                                categories && i == 1
-                                                    ? 700
-                                                    : 480,
-                                              ),
-                                            ],
-                                            height: categories ? 1.3 : 1.35,
-                                            color: categories
-                                                ? (i == 1
-                                                      ? const Color(0xff70081a)
-                                                      : Colors.black)
-                                                : const Color(0xff34060a),
-                                            letterSpacing: -.2,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
+                child: SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 5,
+                    ),
+                    child: Row(
+                      children: [
+                        for (int i = 0; i < tabs.length; i++)
+                          Expanded(
+                            child: _TabButton(
+                              label: tabs[i],
+                              icon: icon(i),
+                              selected: current == i,
+                              onTap: () => select(i),
                             ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
+    );
+  }
+}
+
+const _navCream = Color(0xfffffaf4);
+const _navWine = Color(0xff780617);
+const _navRose = Color(0xfff9ddd5);
+
+class _TabButton extends StatelessWidget {
+  final String label;
+  final Widget icon;
+  final bool selected;
+  final VoidCallback onTap;
+  const _TabButton({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? _navWine : const Color(0xff523432);
+    final radius = BorderRadius.circular(17);
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Tooltip(
+        message: label,
+        excludeFromSemantics: true,
+        child: InkWell(
+          borderRadius: radius,
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            margin: const EdgeInsets.symmetric(horizontal: 2),
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            decoration: BoxDecoration(
+              color: selected ? _navRose : Colors.transparent,
+              borderRadius: radius,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconTheme(
+                  data: IconThemeData(size: 24, color: color),
+                  child: icon,
+                ),
+                const SizedBox(height: 3),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 12,
+                      height: 1.3,
+                      letterSpacing: -.25,
+                      fontVariations: [
+                        FontVariation('wght', selected ? 690 : 490),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -328,12 +315,34 @@ GoRouter routes(Store store, String? initial) {
     routes: [
       route('/', (_) => const SizedBox.shrink()),
       StatefulShellRoute.indexedStack(
-        builder: (_, _, shell) => Shell(shell),
+        // GoRouter gives the active branch first chance to pop its own pages.
+        // At a tab root, keep Android Back inside the app until Home is shown.
+        builder: (_, _, shell) => PopScope<Object?>(
+          canPop: shell.currentIndex == 0,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && shell.currentIndex != 0) {
+              shell.goBranch(0, initialLocation: true);
+            }
+          },
+          child: Shell(shell),
+        ),
         branches: [
-          for (int i = 0; i < 5; i++)
+          for (int i = 0; i < tabs.length; i++)
             StatefulShellBranch(
               routes: [
-                route('/${tabs[i].toLowerCase()}', (_) => screens[i]),
+                GoRoute(
+                  path: '/${tabs[i].toLowerCase()}',
+                  builder: (_, _) => screens[i],
+                  routes: [
+                    if (i == 1)
+                      GoRoute(
+                        name: 'categoryProducts',
+                        path: 'products',
+                        builder: (_, state) =>
+                            Listing(state.uri.queryParameters),
+                      ),
+                  ],
+                ),
                 if (i == 0) ...[
                   route('/products', (st) => Listing(st.uri.queryParameters)),
                   route(
@@ -344,11 +353,6 @@ GoRouter routes(Store store, String? initial) {
                     ),
                   ),
                 ],
-                if (i == 1)
-                  route(
-                    '/categories/products',
-                    (st) => Listing(st.uri.queryParameters),
-                  ),
               ],
             ),
         ],
@@ -412,7 +416,11 @@ GoRouter routes(Store store, String? initial) {
         ),
       route('/requests/:id', (st) => owned(st, 'requests', RequestView.new)),
       route('/account/edit', (_) => const EditProfile()),
-      route('/notifications', (_) => const Inbox()),
+      GoRoute(
+        name: 'notifications',
+        path: '/notifications',
+        builder: (_, _) => const Inbox(),
+      ),
       route(
         '/help',
         (st) =>

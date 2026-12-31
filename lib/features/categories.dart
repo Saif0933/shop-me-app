@@ -30,12 +30,24 @@ const _jewellery = [
   'Anklets',
 ];
 
-class Categories extends StatelessWidget {
+class Categories extends StatefulWidget {
   const Categories({super.key});
 
   @override
+  State<Categories> createState() => _CategoriesState();
+}
+
+class _CategoriesState extends State<Categories> {
+  final scroll = ScrollController();
+
+  @override
+  void dispose() {
+    scroll.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final top = MediaQuery.paddingOf(context).top;
     return Scaffold(
       backgroundColor: _ivory,
       body: SafeArea(
@@ -47,28 +59,41 @@ class Categories extends StatelessWidget {
             child: LayoutBuilder(
               builder: (context, bounds) {
                 final scale = bounds.maxWidth / 449;
+                final compact = bounds.maxHeight < 420;
                 Widget gap(double height) => SizedBox(height: height * scale);
-                return SingleChildScrollView(
-                  padding: EdgeInsets.fromLTRB(
-                    7 * scale,
-                    (21 * scale - top).clamp(0, 32),
-                    7 * scale,
-                    9 * scale,
-                  ),
+                return Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 7 * scale),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _CategoryHeader(scale),
-                      gap(11.5),
-                      _DepartmentBanner('Leather', scale),
-                      gap(11),
-                      _CategoryGrid(_leather, 0, scale),
-                      gap(13),
-                      _DepartmentBanner('Jewellery', scale),
-                      gap(8),
-                      _CategoryGrid(_jewellery, 10, scale),
-                      gap(11),
-                      _JewellerySets(scale),
+                      _CategoryHeader(scale, compact: compact),
+                      Expanded(
+                        child: RawScrollbar(
+                          controller: scroll,
+                          radius: const Radius.circular(2),
+                          thickness: 2.5,
+                          thumbColor: const Color(0x88780617),
+                          child: SingleChildScrollView(
+                            key: const PageStorageKey('category-list'),
+                            controller: scroll,
+                            padding: EdgeInsets.symmetric(vertical: 16 * scale),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _DepartmentBanner('Leather', scale),
+                                gap(18),
+                                _CategoryGrid(_leather, 0, scale),
+                                gap(24),
+                                _DepartmentBanner('Jewellery', scale),
+                                gap(18),
+                                _CategoryGrid(_jewellery, 10, scale),
+                                gap(22),
+                                _JewellerySets(scale),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 );
@@ -83,7 +108,8 @@ class Categories extends StatelessWidget {
 
 class _CategoryHeader extends StatelessWidget {
   final double scale;
-  const _CategoryHeader(this.scale);
+  final bool compact;
+  const _CategoryHeader(this.scale, {required this.compact});
 
   @override
   Widget build(BuildContext context) {
@@ -97,67 +123,70 @@ class _CategoryHeader extends StatelessWidget {
       padding: EdgeInsets.symmetric(horizontal: 6 * scale),
       child: Column(
         children: [
-          SizedBox(
-            height: 54 * scale,
-            child: Row(
-              children: [
-                Container(
-                  width: 85 * scale,
-                  padding: EdgeInsets.only(right: 6 * scale),
-                  child: Center(
-                    child: CustomPaint(
-                      size: Size(50 * scale, 35 * scale),
-                      painter: const _ScriptA(),
+          if (!compact)
+            SizedBox(
+              height: (54 * scale).clamp(48, 68),
+              child: Row(
+                children: [
+                  Container(
+                    width: 85 * scale,
+                    padding: EdgeInsets.only(right: 6 * scale),
+                    child: Center(
+                      child: CustomPaint(
+                        size: Size(50 * scale, 35 * scale),
+                        painter: const _ScriptA(),
+                      ),
                     ),
                   ),
-                ),
-                rule(),
-                Expanded(
-                  child: Align(
-                    alignment: const Alignment(-.11, 0),
-                    child: SizedBox(
-                      width: 192 * scale,
-                      child: FittedBox(
-                        child: Text(
-                          Config.brand.toUpperCase(),
-                          style: title.copyWith(
-                            fontSize: 30,
-                            letterSpacing: 8,
-                            height: 1.1,
-                            color: _categoryWine,
-                            fontVariations: const [FontVariation('wght', 540)],
+                  rule(),
+                  Expanded(
+                    child: Align(
+                      alignment: const Alignment(-.11, 0),
+                      child: SizedBox(
+                        width: 192 * scale,
+                        child: FittedBox(
+                          child: Text(
+                            Config.brand.toUpperCase(),
+                            style: title.copyWith(
+                              fontSize: 30,
+                              letterSpacing: 8,
+                              height: 1.1,
+                              color: _categoryWine,
+                              fontVariations: const [
+                                FontVariation('wght', 540),
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                rule(),
-                SizedBox(
-                  width: 75 * scale,
-                  child: IconButton(
-                    padding: EdgeInsets.only(left: 10 * scale),
-                    tooltip: 'Shopping bag',
-                    onPressed: () => context.go('/cart'),
-                    icon: Badge.count(
-                      count: count,
-                      backgroundColor: _categoryWine,
-                      isLabelVisible: count > 0,
-                      largeSize: 18,
-                      offset: const Offset(4, -3),
-                      child: Icon(
-                        CupertinoIcons.bag,
-                        size: 34 * scale,
-                        color: _categoryWine,
+                  rule(),
+                  SizedBox(
+                    width: 75 * scale,
+                    child: IconButton(
+                      padding: EdgeInsets.only(left: 10 * scale),
+                      tooltip: 'Shopping bag',
+                      onPressed: () => context.go('/cart'),
+                      icon: Badge.count(
+                        count: count,
+                        backgroundColor: _categoryWine,
+                        isLabelVisible: count > 0,
+                        largeSize: 18,
+                        offset: const Offset(4, -3),
+                        child: Icon(
+                          CupertinoIcons.bag,
+                          size: 34 * scale,
+                          color: _categoryWine,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
           Container(
-            height: 37.5 * scale,
+            height: 48,
             padding: EdgeInsets.only(left: 3 * scale, bottom: 3 * scale),
             decoration: const BoxDecoration(
               border: Border.symmetric(
@@ -174,7 +203,7 @@ class _CategoryHeader extends StatelessWidget {
                       'Categories',
                       style: title.copyWith(
                         color: _categoryWine,
-                        fontSize: 22.5 * scale,
+                        fontSize: (25 * scale).clamp(21, 30),
                         height: 1.15,
                       ),
                     ),
@@ -187,7 +216,7 @@ class _CategoryHeader extends StatelessWidget {
                   onPressed: () => context.push('/search'),
                   icon: Icon(
                     CupertinoIcons.search,
-                    size: 26 * scale,
+                    size: 24,
                     color: _categoryWine,
                   ),
                 ),
@@ -245,9 +274,12 @@ class _DepartmentBanner extends StatelessWidget {
       button: true,
       label: 'View all $department',
       child: InkWell(
-        onTap: () => context.push(
-          '${onHome ? '' : '/categories'}/products?department=$department',
-        ),
+        onTap: () => onHome
+            ? context.push('/products?department=$department')
+            : context.pushNamed(
+                'categoryProducts',
+                queryParameters: {'department': department},
+              ),
         child: ExcludeSemantics(
           child: Container(
             height: (leather ? 102 : 82) * scale,
@@ -345,24 +377,36 @@ class _CategoryGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final columns = context.scale > 1.6
-        ? 2
-        : context.scale > 1.15
-        ? 3
-        : 5;
-    final diameter = (offset == 0 ? 82 : 80) * scale;
+    final width = 435 * scale;
+    final columns = (width / (88 * context.scale)).floor().clamp(2, 5);
+    final cell = width / columns;
+    final diameter = (cell - 14).clamp(0.0, 108.0);
     return Wrap(
-      runSpacing: (offset == 0 ? 11 : 7) * scale,
+      alignment: WrapAlignment.center,
+      runSpacing: 16,
       children: [
         for (final (i, key) in keys.indexed)
           SizedBox(
-            width: 435 * scale / columns,
+            width: cell,
             child: InkWell(
-              onTap: () => context.push('/categories${categoryPath(key)}'),
+              onTap: () => context.pushNamed(
+                'categoryProducts',
+                queryParameters: {'category': key},
+              ),
               child: Column(
                 children: [
-                  _CategoryPhoto(offset + i, diameter),
-                  SizedBox(height: 3 * scale),
+                  Container(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: const Color(0xffd8a35d),
+                        width: .9,
+                      ),
+                    ),
+                    padding: const EdgeInsets.all(2.5),
+                    child: _CategoryPhoto(offset + i, diameter - 7),
+                  ),
+                  const SizedBox(height: 6),
                   Text(
                     switch (key) {
                       'Crossbody bags' => 'Crossbody',
@@ -374,11 +418,11 @@ class _CategoryGrid extends StatelessWidget {
                     },
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      color: Colors.black,
-                      fontSize: 12 * scale,
-                      height: 1.09,
+                      color: const Color(0xff412422),
+                      fontSize: (14 * scale).clamp(13, 16),
+                      height: 1.2,
                       letterSpacing: -.28,
-                      fontVariations: const [FontVariation('wght', 480)],
+                      fontVariations: const [FontVariation('wght', 540)],
                     ),
                   ),
                 ],
@@ -395,7 +439,10 @@ class _JewellerySets extends StatelessWidget {
   const _JewellerySets(this.scale);
   @override
   Widget build(BuildContext context) => InkWell(
-    onTap: () => context.push('/categories${categoryPath('Jewellery sets')}'),
+    onTap: () => context.pushNamed(
+      'categoryProducts',
+      queryParameters: {'category': 'Jewellery sets'},
+    ),
     child: Container(
       height: 47 * scale,
       decoration: BoxDecoration(

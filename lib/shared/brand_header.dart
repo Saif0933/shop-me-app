@@ -55,7 +55,7 @@ class BrandHeader extends StatelessWidget {
                 trailing ??
                 IconButton(
                   tooltip: 'Inbox',
-                  onPressed: () => context.push('/notifications'),
+                  onPressed: () => context.pushNamed('notifications'),
                   icon: Badge(
                     isLabelVisible: unread,
                     backgroundColor: const Color(0xffce8c19),

@@ -5,6 +5,7 @@ import '../shared/order_ui.dart';
 import '../shared/ui.dart';
 
 part 'product_details.dart';
+part 'wishlist.dart';
 
 void guide(BuildContext context, Product p) {
   final (icon, text, unit) = switch (p.category) {
@@ -187,36 +188,6 @@ void variants(BuildContext context, Product product, {Sku? existing}) {
       ),
     ],
   );
-}
-
-class Wishlist extends StatelessWidget {
-  const Wishlist({super.key});
-  @override
-  Widget build(BuildContext context) {
-    final s = context.shop;
-    final items = s.list('saved').map(s.product).whereType<Product>().toList();
-    return Frame(
-      'Wishlist',
-      items.isEmpty
-          ? empty(
-              context,
-              'Save your favourites',
-              button: 'Browse categories',
-              path: '/categories',
-            )
-          : ListView(
-              padding: pad,
-              children: [
-                ProductsGrid(
-                  items,
-                  footer: (p) =>
-                      secondary('Move to bag', () => variants(context, p)),
-                ),
-              ],
-            ),
-      root: true,
-    );
-  }
 }
 
 class Detail extends StatefulWidget {

@@ -1,10 +1,58 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shop_me/app/app.dart';
+import 'package:shop_me/features/catalog.dart' show Categories, Home;
 import 'support.dart';
 import 'flows.dart';
 
 void main() {
+  testWidgets('system back returns to Home from every other tab root', (
+    t,
+  ) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(390, 844);
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    final s = demo();
+    login(s);
+    await t.pumpWidget(StoreApp(s, initial: '/home'));
+    await t.pumpAndSettle();
+    for (final tab in tabs.skip(1)) {
+      expect(find.byTooltip(tab), findsOneWidget, reason: tab);
+      await t.tap(find.byTooltip(tab));
+      await t.pumpAndSettle();
+      expect(find.byType(Home), findsNothing, reason: tab);
+      expect(await t.binding.handlePopRoute(), isTrue, reason: tab);
+      await t.pumpAndSettle();
+      expect(find.byType(Home), findsOneWidget, reason: tab);
+    }
+    expect(await t.binding.handlePopRoute(), isFalse);
+  });
+
+  testWidgets('system back pops nested pages before returning to Home', (
+    t,
+  ) async {
+    final s = demo();
+    login(s);
+    await t.pumpWidget(
+      StoreApp(s, initial: '/categories/products?category=Rings'),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Twist Ring'), findsOneWidget);
+    await tapText(t, 'Twist Ring');
+    expect(find.text('Add to bag'), findsOneWidget);
+    expect(await t.binding.handlePopRoute(), isTrue);
+    await t.pumpAndSettle();
+    expect(find.text('Twist Ring'), findsOneWidget);
+    expect(find.text('Add to bag'), findsNothing);
+    expect(await t.binding.handlePopRoute(), isTrue);
+    await t.pumpAndSettle();
+    expect(find.byType(Categories), findsOneWidget);
+    expect(await t.binding.handlePopRoute(), isTrue);
+    await t.pumpAndSettle();
+    expect(find.byType(Home), findsOneWidget);
+  });
+
   testWidgets('address form keeps all required fields and deletes selection', (
     t,
   ) async {

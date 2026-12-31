@@ -59,6 +59,7 @@ class _BootstrapState extends ConsumerState<Bootstrap> {
           return StoreApp(store);
         }
         return MaterialApp(
+          title: Config.brand,
           debugShowCheckedModeBanner: false,
           theme: theme(),
           home: AnnotatedRegion<SystemUiOverlayStyle>(

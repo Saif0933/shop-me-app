@@ -94,7 +94,7 @@ class Account extends StatelessWidget {
                       row(
                         const Icon(CupertinoIcons.bell),
                         'Notifications',
-                        () => context.push('/notifications'),
+                        () => context.pushNamed('notifications'),
                       ),
                       row(
                         const Icon(CupertinoIcons.gear_alt),

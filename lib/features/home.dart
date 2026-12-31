@@ -150,7 +150,6 @@ class _CampaignsState extends State<_Campaigns> with WidgetsBindingObserver {
   Timer? timer;
   int page = 1;
   bool active = false;
-  bool paused = false;
   bool touching = false;
   bool reducedMotion = false;
 
@@ -178,7 +177,6 @@ class _CampaignsState extends State<_Campaigns> with WidgetsBindingObserver {
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     if (!active ||
         reducedMotion ||
-        paused ||
         touching ||
         (lifecycle != null && lifecycle != AppLifecycleState.resumed)) {
       return;
@@ -306,27 +304,6 @@ class _CampaignsState extends State<_Campaigns> with WidgetsBindingObserver {
                 ),
               ),
             ),
-            if (!reducedMotion)
-              Positioned(
-                bottom: 0,
-                right: 2,
-                child: IconButton(
-                  tooltip: paused ? 'Play banners' : 'Pause banners',
-                  onPressed: () {
-                    setState(() => paused = !paused);
-                    schedule();
-                  },
-                  icon: CircleAvatar(
-                    backgroundColor: const Color(0x660f0203),
-                    radius: 13,
-                    child: Icon(
-                      paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
-                      color: _paper,
-                      size: 17,
-                    ),
-                  ),
-                ),
-              ),
           ],
         ),
       ),
@@ -466,36 +443,58 @@ class _CampaignSlide extends StatelessWidget {
 
 class _CategoriesRow extends StatelessWidget {
   final double scale;
-  const _CategoriesRow(this.scale);
+  final String? relatedTo;
+  const _CategoriesRow(this.scale, {this.relatedTo});
 
   @override
   Widget build(BuildContext context) {
     const featured = ['Handbags', 'Rings', 'Wallets', 'Earrings', 'Belts'];
     const tiles = [..._leather, ..._jewellery];
-    final categories = {...featured, ...tiles, 'Jewellery sets'};
+    final related = relatedTo != null;
+    final categories = <String>{
+      if (!related) ...featured,
+      if (!related || _leather.contains(relatedTo)) ..._leather,
+      if (!related || !_leather.contains(relatedTo)) ...[
+        ..._jewellery,
+        'Jewellery sets',
+      ],
+    }..remove(relatedTo);
+    void open(String name) {
+      if (GoRouterState.of(context).matchedLocation == '/categories/products') {
+        context.pushNamed(
+          'categoryProducts',
+          queryParameters: {'category': name},
+        );
+      } else {
+        context.push(categoryPath(name));
+      }
+    }
+
     final diameter = 75 * scale;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: EdgeInsets.symmetric(horizontal: 14 * scale),
+          padding: EdgeInsets.symmetric(horizontal: (related ? 2 : 14) * scale),
           child: _SectionTitle(
-            'Shop by category',
-            scale,
+            related ? 'Explore more' : 'Shop by category',
+            related ? scale * .93 : scale,
             () => context.go('/categories'),
           ),
         ),
         SizedBox(height: 6 * scale),
         SingleChildScrollView(
-          key: const PageStorageKey('home-categories'),
+          key: PageStorageKey(
+            related ? 'related-$relatedTo' : 'home-categories',
+          ),
           scrollDirection: Axis.horizontal,
-          padding: EdgeInsets.symmetric(horizontal: 8 * scale),
+          padding: EdgeInsets.symmetric(horizontal: related ? 0 : 8 * scale),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              for (final (i, name) in categories.indexed)
+              for (final name in categories)
                 InkWell(
-                  onTap: () => context.push(categoryPath(name)),
+                  onTap: () => open(name),
                   child: Padding(
                     padding: EdgeInsets.symmetric(horizontal: 5 * scale),
                     child: Column(
@@ -512,8 +511,8 @@ class _CategoriesRow extends StatelessWidget {
                           child: ClipOval(
                             child: SizedBox.square(
                               dimension: diameter,
-                              child: i < featured.length
-                                  ? ArrivalPhoto(i)
+                              child: featured.contains(name)
+                                  ? ArrivalPhoto(featured.indexOf(name))
                                   : name == 'Jewellery sets'
                                   ? Photo(20, name)
                                   : _CategoryPhoto(
@@ -562,13 +561,16 @@ class _SectionTitle extends StatelessWidget {
       CustomPaint(size: Size.square(16 * scale), painter: const _Sparkle()),
       SizedBox(width: 6 * scale),
       Expanded(
-        child: Text(
-          label,
-          style: title.copyWith(
-            fontSize: 23.5 * scale,
-            color: _burgundy,
-            letterSpacing: -.6,
-            fontVariations: const [FontVariation('wght', 650)],
+        child: InkWell(
+          onTap: onTap,
+          child: Text(
+            label,
+            style: title.copyWith(
+              fontSize: 23.5 * scale,
+              color: _burgundy,
+              letterSpacing: -.6,
+              fontVariations: const [FontVariation('wght', 650)],
+            ),
           ),
         ),
       ),
@@ -625,7 +627,7 @@ class _Shelf extends StatelessWidget {
               children: [
                 for (final (i, p) in products.indexed) ...[
                   if (i > 0) SizedBox(width: 12 * scale),
-                  SizedBox(width: 193 * scale, child: _HomeProduct(p, scale)),
+                  SizedBox(width: 193 * scale, child: _ProductCard(p, scale)),
                 ],
               ],
             ),
@@ -636,14 +638,24 @@ class _Shelf extends StatelessWidget {
   }
 }
 
-class _HomeProduct extends StatelessWidget {
+class _ProductCard extends StatelessWidget {
   final Product p;
   final double scale;
-  const _HomeProduct(this.p, this.scale);
+  final bool inCollection;
+  final bool featured;
+  final String? badge;
+  const _ProductCard(
+    this.p,
+    this.scale, {
+    this.inCollection = false,
+    this.featured = false,
+    this.badge,
+  });
   @override
   Widget build(BuildContext context) {
     final s = context.shop;
     final saved = s.list('saved').contains(p.id);
+    final soldOut = p.variants.every((sku) => sku.stock == 0);
     void open() => context.push('/product/${p.id}');
     void add() {
       if (p.variants.length != 1) {
@@ -655,58 +667,149 @@ class _HomeProduct extends StatelessWidget {
       );
     }
 
-    return InkWell(
-      onTap: open,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    final photo = AspectRatio(
+      aspectRatio: !inCollection && p.image >= 25 ? 1.28 : 1,
+      child: Stack(
+        fit: StackFit.expand,
         children: [
-          AspectRatio(
-            aspectRatio: p.image >= 25 ? 1.28 : 1,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(15 * scale),
-                  child: p.image >= 25
-                      ? ArrivalPhoto(p.image - 20)
-                      : Photo(p.image, p.name),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(15 * scale),
+            child: inCollection
+                ? OrderPhoto(p.image, p.name)
+                : p.image >= 25
+                ? ArrivalPhoto(p.image - 20)
+                : Photo(p.image, p.name),
+          ),
+          if (badge != null)
+            Positioned(
+              left: 8,
+              top: 9,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: _burgundy,
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                Positioned(
-                  right: 0,
-                  top: 0,
-                  child: IconButton(
-                    tooltip: saved
-                        ? 'Remove from wishlist'
-                        : 'Save to wishlist',
-                    onPressed: () => toggleSaved(context, p),
-                    padding: EdgeInsets.zero,
-                    constraints: BoxConstraints.tightFor(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 3,
+                  ),
+                  child: Text(
+                    badge!,
+                    style: orderDetail(
+                      12,
+                      _paper,
+                    ).copyWith(fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ),
+            ),
+          Positioned(
+            right: 0,
+            top: 0,
+            child: IconButton(
+              tooltip: saved ? 'Remove from wishlist' : 'Save to wishlist',
+              onPressed: () => toggleSaved(context, p),
+              padding: EdgeInsets.zero,
+              constraints: inCollection
+                  ? const BoxConstraints.tightFor(width: 48, height: 48)
+                  : BoxConstraints.tightFor(
                       width: 42 * scale,
                       height: 40 * scale,
                     ),
-                    icon: CircleAvatar(
-                      radius: 15 * scale,
-                      backgroundColor: Colors.white,
-                      child: Icon(
-                        saved
-                            ? CupertinoIcons.heart_fill
-                            : CupertinoIcons.heart,
-                        size: 17 * scale,
-                        color: _burgundy,
-                      ),
+              icon: CircleAvatar(
+                radius: inCollection ? 16 : 15 * scale,
+                backgroundColor: Colors.white,
+                child: Icon(
+                  saved ? CupertinoIcons.heart_fill : CupertinoIcons.heart,
+                  size: 17 * scale,
+                  color: _burgundy,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (featured) {
+      return Material(
+        color: const Color(0xfffffbf6),
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: Color(0xffe4c5a8)),
+        ),
+        child: InkWell(
+          onTap: open,
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Row(
+              children: [
+                Expanded(child: photo),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 5),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          p.name,
+                          style: orderHeading(20 * scale, weight: 600),
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          p.finishes.join(' · '),
+                          style: orderDetail(14, muted),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(money(p.price), style: orderHeading(21 * scale)),
+                        const SizedBox(height: 9),
+                        if (soldOut)
+                          Text('Sold out', style: orderDetail(15, red))
+                        else
+                          FilledButton.icon(
+                            onPressed: add,
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size.fromHeight(40),
+                              backgroundColor: _burgundy,
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 9,
+                                horizontal: 6,
+                              ),
+                            ),
+                            icon: const Icon(CupertinoIcons.bag, size: 18),
+                            label: Text(
+                              p.variants.length == 1
+                                  ? 'Add to bag'
+                                  : 'Choose options',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(fontSize: 13.5),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ),
               ],
             ),
           ),
+        ),
+      );
+    }
+    return InkWell(
+      onTap: open,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          photo,
           Padding(
             padding: EdgeInsets.fromLTRB(3 * scale, 6 * scale, 2 * scale, 0),
             child: Text(
               p.name,
               style: title.copyWith(
                 color: _burgundy,
-                fontSize: 15.5 * scale,
+                fontSize: (inCollection ? 17 : 15.5) * scale,
                 letterSpacing: -.25,
                 fontVariations: const [FontVariation('wght', 550)],
               ),
@@ -717,31 +820,68 @@ class _HomeProduct extends StatelessWidget {
             child: Row(
               children: [
                 Expanded(
-                  child: Text(
-                    money(p.price),
-                    style: TextStyle(
-                      fontSize: 18 * scale,
-                      height: 1.3,
-                      color: _burgundy,
-                      fontVariations: const [FontVariation('wght', 720)],
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (inCollection) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          p.finishes.join(' · '),
+                          style: orderDetail(13, muted),
+                        ),
+                        const SizedBox(height: 3),
+                      ],
+                      Text(
+                        money(p.price),
+                        style: TextStyle(
+                          fontSize: 18 * scale,
+                          height: 1.3,
+                          color: _burgundy,
+                          fontVariations: const [FontVariation('wght', 720)],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                Tooltip(
-                  message: 'Add ${p.name}',
-                  child: InkWell(
-                    onTap: add,
-                    child: CircleAvatar(
-                      radius: 15 * scale,
+                if (inCollection && soldOut)
+                  Text('Sold out', style: orderDetail(13, red))
+                else if (inCollection)
+                  IconButton(
+                    tooltip: p.variants.length == 1
+                        ? 'Add ${p.name}'
+                        : 'Choose options for ${p.name}',
+                    onPressed: add,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 42,
+                      height: 42,
+                    ),
+                    icon: const CircleAvatar(
+                      radius: 17,
                       backgroundColor: _burgundy,
                       child: Icon(
-                        Icons.add,
-                        color: Colors.white,
-                        size: 20 * scale,
+                        CupertinoIcons.bag_badge_plus,
+                        color: _paper,
+                        size: 19,
+                      ),
+                    ),
+                  )
+                else
+                  Tooltip(
+                    message: 'Add ${p.name}',
+                    child: InkWell(
+                      onTap: add,
+                      child: CircleAvatar(
+                        radius: 15 * scale,
+                        backgroundColor: _burgundy,
+                        child: Icon(
+                          Icons.add,
+                          color: Colors.white,
+                          size: 20 * scale,
+                        ),
                       ),
                     ),
                   ),
-                ),
               ],
             ),
           ),

@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import '../shared/brand_header.dart';
+import '../shared/order_ui.dart' show OrderPhoto, orderHeading, orderDetail;
 import '../shared/ui.dart';
 
 part 'home.dart';
 part 'categories.dart';
+part 'collection_screen.dart';
 
 const campaigns = {
   'edit': 'The Luxe Edit',
@@ -264,6 +266,110 @@ class _ListingState extends State<Listing> {
       case 'Rating':
         items.sort((a, b) => b.rating.compareTo(a.rating));
     }
+    void showSort() {
+      sheet(
+        context,
+        'Sort by',
+        (c, _) => [
+          for (final v in [
+            if (p.containsKey('q')) 'Relevance',
+            'Featured',
+            'Newest',
+            'Price low to high',
+            'Price high to low',
+            'Rating',
+          ])
+            ListTile(
+              title: Text(switch ((v, campaign)) {
+                ('Featured', 'recent') => 'Most recently viewed',
+                ('Featured', 'best') => 'Best selling',
+                _ => v,
+              }),
+              trailing: v == sort ? const Icon(Icons.check) : null,
+              onTap: () {
+                setState(() {
+                  sort = v;
+                  reset();
+                });
+                c.pop();
+              },
+            ),
+        ],
+      );
+    }
+
+    void clearFilters() => setState(() {
+      filters.clear();
+      range = const RangeValues(0, 6000);
+      reset();
+    });
+    final hasFilters =
+        range != const RangeValues(0, 6000) ||
+        filters.values.any((values) => values.isNotEmpty);
+    final activeFilters = Wrap(
+      spacing: 8,
+      children: [
+        if (range != const RangeValues(0, 6000))
+          InputChip(
+            label: const Text('Price'),
+            onDeleted: () => setState(() {
+              range = const RangeValues(0, 6000);
+              reset();
+            }),
+          ),
+        for (final e in filters.entries)
+          for (final v in e.value)
+            InputChip(
+              label: Text(v),
+              onDeleted: () => setState(() {
+                e.value.remove(v);
+                reset();
+              }),
+            ),
+      ],
+    );
+    final pagination = <Widget>[
+      if (limit < items.length) ...[
+        space,
+        if (pageError) note('Offline. Your previous results are still here.'),
+        secondary(
+          pageError ? 'Retry' : 'Load more',
+          () => setState(() {
+            pageError = s.offline;
+            if (!pageError) limit += 8;
+          }),
+        ),
+      ],
+    ];
+
+    final category = p['category'];
+    final department = category == null
+        ? p['department']
+        : base.firstOrNull?.department;
+    final browsingCategory =
+        campaign == null &&
+        !p.containsKey('q') &&
+        departments.contains(department);
+    if (campaign == 'best' ||
+        campaign == 'recent' ||
+        campaign == 'new' ||
+        browsingCategory) {
+      return _CollectionScreen(
+        campaign: campaign,
+        category: browsingCategory ? category : null,
+        department: browsingCategory ? department : null,
+        controller: scroll,
+        products: items.take(limit).toList(),
+        total: items.length,
+        original: base,
+        sort: sort,
+        onSort: showSort,
+        onFilter: () => filter(base),
+        filters: hasFilters ? activeFilters : null,
+        clearFilters: clearFilters,
+        pagination: pagination,
+      );
+    }
     final label =
         campaigns[campaign] ??
         p['category'] ??
@@ -276,88 +382,27 @@ class _ListingState extends State<Listing> {
         controller: scroll,
         padding: pad,
         children: [
-          if (campaign != null) ...[
+          if (campaign == 'edit') ...[
             Text(label, style: title),
-            Text(switch (campaign) {
-              'edit' =>
-                'Sculptural gold tones paired with warm, textured leather.',
-              'new' => 'Fresh silhouettes for your everyday rotation.',
-              'best' => 'The most picked pieces in our sample collection.',
-              _ => 'Pick up where you left off.',
-            }),
+            const Text(
+              'Sculptural gold tones paired with warm, textured leather.',
+            ),
             space,
           ],
           Text('${items.length} products · $sort', style: caption),
           gap,
           Row(
             children: [
-              Expanded(
-                child: secondary(
-                  'Sort',
-                  () => sheet(
-                    context,
-                    'Sort by',
-                    (c, _) => [
-                      for (final v in [
-                        if (p.containsKey('q')) 'Relevance',
-                        'Featured',
-                        'Newest',
-                        'Price low to high',
-                        'Price high to low',
-                        'Rating',
-                      ])
-                        ListTile(
-                          title: Text(v),
-                          trailing: v == sort ? const Icon(Icons.check) : null,
-                          onTap: () {
-                            setState(() {
-                              sort = v;
-                              reset();
-                            });
-                            c.pop();
-                          },
-                        ),
-                    ],
-                  ),
-                ),
-              ),
+              Expanded(child: secondary('Sort', showSort)),
               gap,
               Expanded(child: secondary('Filters', () => filter(base))),
             ],
           ),
-          Wrap(
-            spacing: 8,
-            children: [
-              if (range != const RangeValues(0, 6000))
-                InputChip(
-                  label: const Text('Price'),
-                  onDeleted: () => setState(() {
-                    range = const RangeValues(0, 6000);
-                    reset();
-                  }),
-                ),
-              for (final e in filters.entries)
-                for (final v in e.value)
-                  InputChip(
-                    label: Text(v),
-                    onDeleted: () => setState(() {
-                      e.value.remove(v);
-                      reset();
-                    }),
-                  ),
-            ],
-          ),
+          if (hasFilters) activeFilters,
           gap,
           if (items.isEmpty) ...[
             const Text('No matches', style: title),
-            link(
-              'Clear filters',
-              () => setState(() {
-                filters.clear();
-                range = const RangeValues(0, 6000);
-                reset();
-              }),
-            ),
+            link('Clear filters', clearFilters),
             nav(context, 'Wallets', categoryPath('Wallets')),
             nav(context, 'Rings', categoryPath('Rings')),
           ],
@@ -376,18 +421,7 @@ class _ListingState extends State<Listing> {
                     .toList(),
               ),
             ),
-          if (limit < items.length) ...[
-            space,
-            if (pageError)
-              note('Offline. Your previous results are still here.'),
-            secondary(
-              pageError ? 'Retry' : 'Load more',
-              () => setState(() {
-                pageError = s.offline;
-                if (!pageError) limit += 8;
-              }),
-            ),
-          ],
+          ...pagination,
         ],
       ),
       actions: [action('Search', Icons.search, () => context.push('/search'))],

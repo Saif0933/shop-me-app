@@ -8,6 +8,8 @@ import '../shared/shopping_icon.dart';
 import '../shared/ui.dart';
 
 part 'account_screen.dart';
+part 'account_settings.dart';
+part 'notifications.dart';
 
 const policies = {
   'terms':
@@ -99,81 +101,6 @@ void _showActivity(BuildContext context, {required bool reviews}) {
       if (!reviews) nav(context, 'Return policy', '/policies/returns'),
     ];
   });
-}
-
-class Settings extends StatelessWidget {
-  const Settings({super.key});
-  @override
-  Widget build(BuildContext context) {
-    final s = context.shop;
-    return Frame(
-      'Settings',
-      page([
-        if (s.signed) ...[
-          const Text(
-            'In-app notifications only. Device push is unavailable in this demo.',
-            style: caption,
-          ),
-          SwitchListTile(
-            title: const Text('Service updates'),
-            value: s.user['service'] ?? true,
-            onChanged: (v) => s.update({'service': v}),
-          ),
-          SwitchListTile(
-            title: const Text('Marketing offers'),
-            value: s.user['marketing'] ?? false,
-            onChanged: (v) => s.update({'marketing': v}),
-          ),
-        ],
-        ListTile(
-          title: const Text('Clear recent searches'),
-          onTap: () {
-            s.update({'queries': []});
-            context.say('Search history cleared.');
-          },
-        ),
-        SwitchListTile(
-          title: const Text('Simulate offline'),
-          subtitle: const Text('Demo testing'),
-          value: s.offline,
-          onChanged: (_) => s.toggleOffline(),
-        ),
-        if (s.signed) ...[
-          nav(context, 'Delete account', '/account/delete'),
-          secondary('Sign out', s.busy ? null : () => _signOut(context)),
-        ],
-      ]),
-    );
-  }
-}
-
-class Inbox extends StatelessWidget {
-  const Inbox({super.key});
-  @override
-  Widget build(BuildContext context) {
-    final s = context.shop;
-    final notices = s.notices;
-    return Frame(
-      'Notifications',
-      page([
-        if (notices.isEmpty) const Text('No notifications yet'),
-        for (final e in notices.entries)
-          ListTile(
-            leading: Icon(
-              s.list('read').contains(e.key)
-                  ? Icons.drafts_outlined
-                  : Icons.mail_outline,
-            ),
-            title: Text(e.key),
-            onTap: () {
-              s.remember('read', e.key);
-              context.push(e.value);
-            },
-          ),
-        nav(context, 'Notification settings', '/settings'),
-      ]),
-    );
-  }
 }
 
 class Help extends StatefulWidget {
